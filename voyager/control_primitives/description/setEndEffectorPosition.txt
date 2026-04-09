@@ -1,0 +1,1 @@
+Move the robot's end effector to a specific 3D coordinate. x, y, z are in millimeters.

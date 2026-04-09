@@ -1,0 +1,1 @@
+Secure an object by closing the gripper claws.

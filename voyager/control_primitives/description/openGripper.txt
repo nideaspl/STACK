@@ -1,0 +1,1 @@
+Release the grip by opening the gripper claws.
