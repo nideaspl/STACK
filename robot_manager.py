@@ -94,6 +94,57 @@ class RoArmManager:
    def reset(self):
       """复位到初始位置"""
       self._send_json({"T": 100})
+      # time.sleep(10)
+      # 闪烁 10 秒，频率 1 Hz（每秒闪1次）
+      self.blink_led_waiting(duration=10, frequency=1)
+
+   def blink_led_waiting(self, duration=5, frequency=2):
+      """
+      让 LED 闪烁指定时间和频率
+
+      参数:
+          duration: 闪烁持续时间（秒），默认 5 秒
+          frequency: 闪烁频率（Hz，即每秒闪烁次数），默认 2 Hz（每秒闪2次）
+                    例如: 1 = 每秒闪1次, 2 = 每秒闪2次, 0.5 = 每2秒闪1次
+      """
+      if duration <= 0:
+         return
+
+      # 计算闪烁周期
+      period = 1.0 / frequency  # 单个完整周期（亮+灭）的时间
+      half_period = period / 2  # 亮或灭的时间
+
+      start_time = time.time()
+      led_state = True  # True = 亮, False = 灭
+
+      try:
+         while (time.time() - start_time) < duration:
+            if led_state:
+               self.turn_on_led()
+            else:
+               self.turn_off_led()
+
+            led_state = not led_state
+            time.sleep(half_period)
+
+         # 闪烁结束后确保 LED 熄灭
+         self.turn_off_led()
+
+      except Exception as e:
+         print(f"LED 闪烁出错: {e}")
+         self.turn_off_led()
+
+   def disable_esp_now(self):
+      """禁用广播信号"""
+      self._send_json({"T": 301, "mode": 0})
+
+   def enable_torque(self):
+      """开启扭矩锁"""
+      self._send_json({"T":210,"cmd":1})
+
+   def disable_torque(self):
+      """关闭扭矩锁"""
+      self._send_json({"T":210,"cmd":0})
 
    def _send_json(self, data):
       try:
@@ -134,7 +185,7 @@ def get_full_6d_pose(arm):
 
 def main():
    # 初始化串口（请修改为你的实际端口）
-   port = "COM4"
+   port = "COM3"
    arm = RoArmManager(port)
 
    print(f"{'X':>8} {'Y':>8} {'Z':>8} {'Roll':>8} {'Pitch':>8} {'Yaw':>8}")
@@ -161,7 +212,7 @@ if __name__ == "__main__":
 
 def interactive_control():
    # 1. 初始化
-   port = input("请输入串口号 (例如 COM4 或 /dev/ttyUSB0): ").strip()
+   port = input("请输入串口号 (例如 COM3 或 /dev/ttyUSB0): ").strip()
    arm = RoArmManager(port)
 
    usage = """
@@ -205,6 +256,14 @@ RoArm-M3-S 键盘控制模式:
             arm.reset()
             print(">> 正在复位...")
 
+         elif cmd == 'enable_torque':
+            arm.enable_torque()
+            print("开启扭矩锁")
+
+         elif cmd == 'disable_torque':
+            arm.disable_torque()
+            print("关闭扭矩锁")
+
          elif cmd == 'exit':
             print("退出中...")
             break
@@ -224,7 +283,7 @@ if __name__ == "__main__":
 
 # --- 使用演示 ---
 if __name__ == "__main__":
-   arm = RoArmManager('COM4')  # 修改为你的端口
+   arm = RoArmManager('COM3')  # 修改为你的端口
 
    time.sleep(1)  # 等待连接稳定
 

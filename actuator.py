@@ -10,8 +10,8 @@ class RobotServer:
    def __init__(self, port_name='COM4', host='127.0.0.1', socket_port=12345):
       print(f"[*] Connecting to RoArm on {port_name}...")
       self.arm = RoArmManager(port_name)
+      self.arm.disable_esp_now()
       self.arm.reset()
-      time.sleep(10)
 
       self.target = self.arm.get_cartesian()
       print(f"[*] Initial Position: {self.target}")
@@ -104,7 +104,7 @@ class RobotServer:
             return {"status": "success"}
 
          elif cmd == 'reset':
-            self.arm.move_to_coords(349.1107361,6.962802104, 204.5442477,0.0,0.0,3.14)
+            self.arm.reset()
             # 重置后务必重新获取真实的绝对坐标作为后续增量的基准
             self.target = self.arm.get_cartesian()
             print(f"[*] Robot Reset. New base position: {self.target}")
@@ -115,6 +115,15 @@ class RobotServer:
          elif cmd == 'turnOffLED':
             self.arm.turn_off_led()
             print(f"[*] Turn off LED")
+         elif cmd == 'enableTorque':
+            self.arm.enable_torque()
+            # 重置后务必重新获取真实的绝对坐标作为后续增量的基准
+            self.target = self.arm.get_cartesian()
+            print(f"[*] Robot Enable Torque. New base position: {self.target}")
+            return {"status": "success"}
+         elif cmd == 'disableTorque':
+            self.arm.disable_torque()
+            print(f"[*] Disable Torque")
       except Exception as e:
          return {"status": "error", "message": str(e)}
       return {"status": "error", "message": "Cmd not found"}

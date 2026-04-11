@@ -12,6 +12,4 @@ async function vertical_circular_motion() {
         await bot.moveTo(x, y, z);
         await sleep(100);
     }
-
-    await bot.resetPosition();
 }

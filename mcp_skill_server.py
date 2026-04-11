@@ -19,7 +19,6 @@ class SkillManager:
    ):
       self.ckpt_dir = ckpt_dir
       U.f_mkdir(f"{ckpt_dir}/skill/code")
-      U.f_mkdir(f"{ckpt_dir}/skill/description")
       U.f_mkdir(f"{ckpt_dir}/skill/vectordb")
 
       # 2. 健壮的技能加载逻辑
@@ -83,7 +82,7 @@ class SkillManager:
                   "code": code,
                   "description": description
                }
-
+               print(description)
                # 同步到向量数据库，方便 semantic search
                self.vectordb.add_texts(
                   texts=[description],

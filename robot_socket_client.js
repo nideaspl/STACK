@@ -112,6 +112,20 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
+     * Enable Torque.
+     */
+     async enableTorque() {
+        return await this._sendToLocalhost('enableTorque');
+     }
+
+    /**
+     * Disable Torque.
+     */
+     async disableTorque() {
+        return await this._sendToLocalhost('disableTorque');
+     }
+
+    /**
      * Performs a vocal 3-2-1 countdown. Useful for syncing actions with humans.
      */
     async countDownThreeTwoOne() {
