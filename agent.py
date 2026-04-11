@@ -78,40 +78,45 @@ class RobotAIAgent:
       </role>
 
       <environment_rules>
-      1. SAFETY: Always call 'await bot.resetPosition();' and 'await sleep(2000);' before movement.
+      1. SAFETY: Always call 'await bot.resetPosition();' and 'await sleep(10000);' before executing code.
       2. SYNTAX: Use modern async/await JavaScript.
       3. CONTEXT: The 'bot' instance is already initialized. Do not re-require it.
       4. LIBRARIES: Only use 'bot' methods and standard JS.
       5. The function 'sleep(ms)' is globally available; use 'await sleep(1000);' for delays.
       6. 'waitUntil(conditionFn, timeoutMs)': Awaitable poller.
-      7. 'countDown()': 3 seconds countdown for fluent human collaboration.
+      7. 'countDownThreeTwoOne()': 3 seconds countdown for fluent human collaboration.
       8. If the system reports that a function doesn't exist, try to validate it by looking up 'robot://primitives'.
-      9. Normal move is between 100 (1cm) and 1000 (10 cm).
+      9. Normal move range: 10 (1cm) to 100 (10cm). 'move(x,y,z)' is relative coordinate. 'moveTo(x,y,z)' is absolute coordinate.
+      10. COORDINATES: 
+         - x axis represents forward/backward movement
+         - y axis represents left/right movement
+         - z axis represents up/down movement
+         - The initial position is (0,0,0), with the gripper being horizontal
+      11. Retrieve relevant skills and use them as much as you can before writing code each time.
+      12. Try to not rewrite existing skills. Try to not use helper functions when executing skills.
       </environment_rules>
 
       <example>
       User: Grab the object when I hand it to you.
       Code:
-      await bot.resetPosition();
       await bot.openGripper();
       while (!(await bot.handGestureType() === 'grasped' && bot.isHandDetected)) {
           await sleep(500);
       }
       await bot.speakToHuman("Put the object in my gripper.")
       await sleep(2000);
-      await bot.countDown();
+      await bot.countDownThreeTwoOne();
       await bot.closeGripper();
       await bot.speakToHuman("Object secured");
       </example>
+      
       <example>
       User: Wait for me to wave, and greet me when my hand is detected.
       Code:
-      
       await bot.speakToHuman("I am waiting for a human friend.");
       await waitUntil(async () => await bot.isHandDetected());
-      await bot.turnOnLED('green');
+      await bot.turnOnLED();
       await bot.speakToHuman("Hello! I see you now.");      
-      
       </example>
       """
       # 初始化对话历史
@@ -133,35 +138,60 @@ class RobotAIAgent:
 
          while True:  # 开启一个内部循环处理可能的多次工具调用
             print("🤔 AI is thinking...")
-            # 2. 关键：把整个 self.messages 发送给 AI
             response = self.llm_with_tools.invoke(self.messages)
-
-            # 3. 把 AI 的决定（回复或工具调用意图）存入记忆
             self.messages.append(response)
 
             if response.tool_calls:
                for tool_call in response.tool_calls:
                   name = tool_call["name"]
                   args = tool_call["args"]
+                  call_id = tool_call["id"]
 
-                  print(f"🔧 AI executing tool: {name}...")
-                  result = await self.session.call_tool(name, args)
+                  # --- 💡 新增：打印详细的 Tool Call 信息 ---
+                  print(f"\n详细工具调用信息:")
+                  print(f"🆔 ID: {call_id}")
+                  print(f"🔧 Tool: {name}")
+                  print(f"📝 Args: {args}")
+                  print("-" * 30)
 
-                  # 4. 把工具执行的结果存入记忆（使用 ToolMessage 格式）
-                  from langchain_core.messages import ToolMessage
-                  tool_msg = ToolMessage(
-                     content=str(result.content),
-                     tool_call_id=tool_call["id"]
-                  )
-                  self.messages.append(tool_msg)
+                  if name == "execute_code":
+                     # ... 原有的 execute_code 逻辑 ...
+                     code_to_run = args.get("code", "")
+                     code_to_run = args.get("code", "")
+                     print("\n💻 AI generated the following code:\n")
+                     print(code_to_run)
+                     confirm = input("\n⚠️ Do you want to execute this code? (yes/no): ").strip().lower()
 
-               # 执行完工具后，循环会再次 invoke，让 AI 总结结果或进行下一步
-               continue
+                     from langchain_core.messages import ToolMessage
+
+                     if confirm not in ["yes", "y"]:
+                        print("❌ Execution cancelled by user.")
+                        # ✅ 返回 ToolMessage 告诉 LLM 执行被取消
+                        tool_msg = ToolMessage(
+                           content="Execution cancelled by user.",
+                           tool_call_id=tool_call["id"]
+                        )
+                        self.messages.append(tool_msg)
+                        continue  # 跳到下一条消息或重新生成
+
+                     print("▶️ Executing code...")
+                     result = await self.session.call_tool(name, args)
+                     print(f"\n📜 Execution Result:\n{result.content}")
+
+                     tool_msg = ToolMessage(content=str(result.content), tool_call_id=tool_call["id"])
+                     self.messages.append(tool_msg)
+                  else:
+                     # 其他工具保持原来的调用逻辑
+                     print(f"🔧 AI executing tool: {name}...")
+                     result = await self.session.call_tool(name, args)
+                     from langchain_core.messages import ToolMessage
+                     tool_msg = ToolMessage(content=str(result.content), tool_call_id=tool_call["id"])
+                     self.messages.append(tool_msg)
+
+               continue  # 执行完工具后再次 invoke AI
             else:
-               # 如果 AI 只是说话，没有调工具，就跳出内部循环等待用户输入
                print(f"🤖 AI: {response.content}")
                break
-
 
 if __name__ == "__main__":
    # Ensure you have your key set or hardcoded

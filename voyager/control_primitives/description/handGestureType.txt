@@ -1,1 +1,0 @@
-Identify the type of hand gesture being made by the human. Returns a string category.

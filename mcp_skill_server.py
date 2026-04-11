@@ -1,24 +1,19 @@
 import json
 from typing import Dict, List
 from fastmcp import FastMCP
+import sys
 import os
 import re
-import sys
-from langchain_openai import ChatOpenAI
 import voyager.utils as U
-from langchain_huggingface import HuggingFaceEmbeddings  # 本地 Embedding
-from langchain_chroma import Chroma  # 最新的导入方式
-from langchain_core.messages import HumanMessage, SystemMessage
-from voyager.control_primitives import load_control_primitives
+from langchain_huggingface import HuggingFaceEmbeddings  # Local Embedding
+from langchain_chroma import Chroma
 
-# 初始化 FastMCP
+# Initialize FastMCP
 mcp = FastMCP("Robotic_Skill_Manager")
-
 
 class SkillManager:
    def __init__(
            self,
-           model_name="claude-3-5-sonnet-20240620",
            ckpt_dir="ckpt",
            resume=True,
    ):
@@ -26,8 +21,6 @@ class SkillManager:
       U.f_mkdir(f"{ckpt_dir}/skill/code")
       U.f_mkdir(f"{ckpt_dir}/skill/description")
       U.f_mkdir(f"{ckpt_dir}/skill/vectordb")
-
-      self.control_primitives = load_control_primitives()
 
       # 2. 健壮的技能加载逻辑
       skills_file = f"{ckpt_dir}/skill/skills.json"
@@ -59,9 +52,10 @@ class SkillManager:
       self._sync_local_skills()
 
    def _sync_local_skills(self):
-      # Use file=sys.stderr to keep stdout clean for MCP JSON
-      print("🧹 Resetting Skill Vector Database...", file=sys.stderr)
+      # 保持 stderr 输出以避免干扰 MCP
+      print("🧹 Syncing Local Skills with Vector DB...", file=sys.stderr)
 
+      # 1. 清空旧数据
       self.skills = {}
       try:
          results = self.vectordb.get()
@@ -70,8 +64,35 @@ class SkillManager:
       except Exception as e:
          print(f"⚠️ Note: Could not clear Chroma: {e}", file=sys.stderr)
 
-      # ... and so on for every print statement
-      print(f"✨ Synchronization complete.", file=sys.stderr)
+      # 2. 核心修复：从磁盘 code 目录重新加载
+      code_dir = f"{self.ckpt_dir}/skill/code"
+      if os.path.exists(code_dir):
+         for filename in os.listdir(code_dir):
+            if filename.endswith(".js"):
+               skill_name = filename[:-3]  # 去掉 .js
+
+               # 读取代码内容
+               with open(os.path.join(code_dir, filename), 'r', encoding='utf-8') as f:
+                  code = f.read()
+
+               # 提取描述（复用你现有的正则方法）
+               description = self._extract_description(code, skill_name)
+
+               # 填充内存变量
+               self.skills[skill_name] = {
+                  "code": code,
+                  "description": description
+               }
+
+               # 同步到向量数据库，方便 semantic search
+               self.vectordb.add_texts(
+                  texts=[description],
+                  ids=[skill_name],
+                  metadatas=[{"name": skill_name}],
+               )
+               print(f"✅ Synced skill: {skill_name}", file=sys.stderr)
+
+      print(f"✨ Synchronization complete. Loaded {len(self.skills)} skills.", file=sys.stderr)
 
    def _extract_description(self, code: str, skill_name: str) -> str:
       """
@@ -133,7 +154,7 @@ async def execute_code(code: str) -> str:
 
    AVAILABLE GLOBALS:
    - bot: The RobotClient.
-   - sleep(ms), waitUntil(fn, timeout), countDown(): Primitives.
+   - sleep(ms), waitUntil(fn, timeout), countDownThreeTwoOne(): Primitives.
    - skills: Object containing learned skills (e.g., await skills.mimic_hand(bot);).
    """
    current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -213,7 +234,7 @@ async def retrieve_relevant_skills(query: str) -> List[str]:
    return [manager.skills[doc.metadata["name"]]["code"] for doc in docs]
 
 @mcp.tool()
-async def learn_new_skill(program_name: str, program_code: str, task_description: str):
+async def save_the_skill(program_name: str, program_code: str, task_description: str) -> str:
    """
    Permanently saves a successful JavaScript function into the skill library.
    Skills saved here become globally available functions for future tasks.
@@ -279,9 +300,9 @@ def teach_new_skill(skill_name: str) -> str:
        async function {skill_name}() {{
            // your code here
        }}
-    3. SCOPE: All primitives (bot, sleep, waitUntil) are globally available inside your function.
+    3. SCOPE: All primitives (bot, sleep, waitUntil) and existing skills are globally available inside your function.
     4. TEST: Use 'execute_code' first.
-    5. SAVE: Use 'learn_new_skill' only after the robot performs correctly."""
+    5. SAVE: Use 'save_the_skill' only after the robot performs correctly."""
 
 @mcp.prompt()
 def auto_debug_logic() -> str:

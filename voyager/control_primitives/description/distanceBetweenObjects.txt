@@ -1,1 +1,0 @@
-Calculate the linear distance in mm between two objects or points (e.g., 'gripper' and 'red_cube').

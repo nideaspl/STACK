@@ -114,7 +114,7 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     /**
      * Performs a vocal 3-2-1 countdown. Useful for syncing actions with humans.
      */
-    async countDown() {
+    async countDownThreeTwoOne() {
         const sleep = (ms) => new Promise(res => setTimeout(res, ms));
         const counts = ["Three", "Two", "One"];
         for (const text of counts) {

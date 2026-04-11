@@ -1,1 +1,0 @@
-Check the current state of the robotic gripper. Returns true if closed, false if open.
