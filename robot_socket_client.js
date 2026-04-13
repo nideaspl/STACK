@@ -95,14 +95,43 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
-     * Use text-to-speech to communicate a message or error to the human operator.
+     * Use text-to-speech to communicate a message or error to the human operator, but it doesn't pause for the sentence to finish.
      */
-    async speakToHuman(message) {
+    async speakToHumanNonBlock(message) {
         console.log(`[Robot Speech]: ${message}`);
         const payload = { type: 'ACTION', cmd: 'speakToHuman', args: [message] };
         return await this._sendToMacOS(payload, this.audioPort);
     }
-    
+
+    /**
+     * Use text-to-speech to communicate a message or error to the human operator, and it pauses for the sentence to finish.
+     */
+    async speakToHuman(message) {
+        const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+        console.log(`[Robot Speech]: ${message}`);
+
+        const payload = {
+            type: 'ACTION',
+            cmd: 'speakToHuman',
+            args: [message]
+        };
+
+        // 1️⃣ 统计单词数（按空格分割）
+        const wordCount = message.trim().split(/\s+/).length;
+
+        // 2️⃣ 计算说话时长（175 words per minute）
+        const secondsPerWord = 60 / 175;   // ≈ 0.343
+        const durationMs = wordCount * secondsPerWord * 1000;
+
+        // 3️⃣ 发送语音命令
+        const result = await this._sendToMacOS(payload, this.audioPort);
+
+        // 4️⃣ 等待语音播放完成
+        await sleep(durationMs);
+
+        return result;
+    }
+
     /**
      * Resets the robot to its home/initial configuration.
      */

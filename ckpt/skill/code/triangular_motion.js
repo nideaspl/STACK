@@ -1,4 +1,6 @@
-
+/**
+ * Skill to do a triangular motion horizontally.
+ */
 async function triangular_motion() {
     // Move to the first point of the triangle
     await bot.move(50, 0, 0); // Move forward

@@ -1,3 +1,6 @@
+/**
+ * Skill to do a vertical circular motion.
+ */
 async function vertical_circular_motion() {
     const radius = 50; // 5cm radius
     const steps = 36; // Number of steps in the circle

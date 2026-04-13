@@ -11,33 +11,22 @@ from langchain_chroma import Chroma
 # Initialize FastMCP
 mcp = FastMCP("Robotic_Skill_Manager")
 
+
 class SkillManager:
    def __init__(
            self,
            ckpt_dir="ckpt",
-           resume=True,
+           resume=True,  # 保留参数但不再使用 json
    ):
       self.ckpt_dir = ckpt_dir
       U.f_mkdir(f"{ckpt_dir}/skill/code")
       U.f_mkdir(f"{ckpt_dir}/skill/vectordb")
 
-      # 2. 健壮的技能加载逻辑
-      skills_file = f"{ckpt_dir}/skill/skills.json"
-      if resume and os.path.exists(skills_file):
-         print(f"\033[33m[SkillManager] Loading existing skills from {skills_file}\033[0m")
-         self.skills = U.load_json(skills_file)
-      else:
-         print(f"\033[34m[SkillManager] Initializing new skill library...\033[0m")
-         self.skills = {}
-         # 立即创建一个空的 JSON，防止 voyager 的 utils 报错
-         with open(skills_file, 'w') as f:
-            json.dump({}, f)
+      self.skills = {}
 
-      # 3. 使用本地 Embedding (无需 API Key)
-      # 第一次运行会下载模型（约 80MB），之后就是完全离线运行
+      # 本地 Embedding（完全离线）
       self.embedding_model = HuggingFaceEmbeddings(
          model_name="all-MiniLM-L6-v2",
-         # 添加下面这个参数，强制不联网
          model_kwargs={'local_files_only': True}
       )
 
@@ -47,75 +36,98 @@ class SkillManager:
          persist_directory=f"{ckpt_dir}/skill/vectordb",
       )
 
-      # --- NEW: Sync local files with Vector DB on startup ---
+      # 启动时自动从 code 重建系统
       self._sync_local_skills()
 
+   # ------------------------------
+   # 单一真相来源：code 文件夹
+   # ------------------------------
    def _sync_local_skills(self):
-      # 保持 stderr 输出以避免干扰 MCP
       print("🧹 Syncing Local Skills with Vector DB...", file=sys.stderr)
 
-      # 1. 清空旧数据
+      # 清空内存
       self.skills = {}
+
+      # 清空 vectordb
       try:
          results = self.vectordb.get()
          if results and results["ids"]:
             self.vectordb.delete(ids=results["ids"])
       except Exception as e:
-         print(f"⚠️ Note: Could not clear Chroma: {e}", file=sys.stderr)
+         print(f"⚠️ Could not clear Chroma: {e}", file=sys.stderr)
 
-      # 2. 核心修复：从磁盘 code 目录重新加载
       code_dir = f"{self.ckpt_dir}/skill/code"
-      if os.path.exists(code_dir):
-         for filename in os.listdir(code_dir):
-            if filename.endswith(".js"):
-               skill_name = filename[:-3]  # 去掉 .js
 
-               # 读取代码内容
-               with open(os.path.join(code_dir, filename), 'r', encoding='utf-8') as f:
-                  code = f.read()
+      if not os.path.exists(code_dir):
+         return
 
-               # 提取描述（复用你现有的正则方法）
-               description = self._extract_description(code, skill_name)
+      for filename in os.listdir(code_dir):
+         if not filename.endswith(".js"):
+            continue
 
-               # 填充内存变量
-               self.skills[skill_name] = {
-                  "code": code,
-                  "description": description
-               }
-               print(description)
-               # 同步到向量数据库，方便 semantic search
-               self.vectordb.add_texts(
-                  texts=[description],
-                  ids=[skill_name],
-                  metadatas=[{"name": skill_name}],
-               )
-               print(f"✅ Synced skill: {skill_name}", file=sys.stderr)
+         skill_name = filename[:-3]
 
-      print(f"✨ Synchronization complete. Loaded {len(self.skills)} skills.", file=sys.stderr)
+         with open(os.path.join(code_dir, filename), 'r', encoding='utf-8') as f:
+            code = f.read()
 
+         description = self._extract_description(code, skill_name)
+
+         # 重建内存
+         self.skills[skill_name] = {
+            "code": code,
+            "description": description
+         }
+
+         # 重建向量库
+         self.vectordb.add_texts(
+            texts=[description],
+            ids=[skill_name],
+            metadatas=[{"name": skill_name}],
+         )
+
+         print(f"✅ Synced skill: {skill_name}", file=sys.stderr)
+         print(f"description: {description}", file=sys.stderr)
+      print(f"✨ Loaded {len(self.skills)} skills.", file=sys.stderr)
+
+   # ------------------------------
+   # 从 JSDoc 提取 description
+   # ------------------------------
    def _extract_description(self, code: str, skill_name: str) -> str:
-      """
-      Extracts description from JSDoc or returns a fallback.
-      Matches: /** Description */
-      """
-      # Improved regex to handle single-line or multi-line JSDoc
       match = re.search(r"/\*\*\s*(.*?)\*/", code, re.DOTALL)
       if match:
-         clean_content = match.group(1).replace("*", "").strip()
-         # Return first line or first sentence
-         return clean_content.split('\n')[0] if clean_content else skill_name
+         clean = match.group(1).replace("*", "").strip()
+         return clean.split('\n')[0] if clean else skill_name
+
       return f"Skill to perform {skill_name.replace('_', ' ')}."
 
+   # ------------------------------
+   # 保存技能（仅写 JS 文件）
+   # ------------------------------
    def save_skill(self, name: str, code: str, description: str):
-      self.skills[name] = {"code": code, "description": description}
+
+      # 1️⃣ 如果代码里没有 JSDoc，就自动添加
+      if not re.search(r"/\*\*.*?\*/", code, re.DOTALL):
+         jsdoc = f"""/** 
+    * {description}
+    */
+   """
+         code = jsdoc + "\n" + code
+
+      # 2️⃣ 写入 JS 文件（唯一持久化来源）
+      U.dump_text(code, f"{self.ckpt_dir}/skill/code/{name}.js")
+
+      # 3️⃣ 更新内存
+      self.skills[name] = {
+         "code": code,
+         "description": description
+      }
+
+      # 4️⃣ 更新向量库
       self.vectordb.add_texts(
          texts=[description],
          ids=[name],
          metadatas=[{"name": name}],
       )
-      U.dump_json(self.skills, f"{self.ckpt_dir}/skill/skills.json")
-      U.dump_text(code, f"{self.ckpt_dir}/skill/code/{name}.js")
-
 manager = SkillManager(resume=True)
 
 # --- MCP Tools ---
@@ -209,7 +221,7 @@ async def execute_code(code: str) -> str:
          ["node", temp_path],
          capture_output=True,
          text=True,
-         timeout=30
+         timeout=120
       )
       return f"Execution Log:\n{process.stdout}\nError Log:\n{process.stderr}"
    except Exception as e:

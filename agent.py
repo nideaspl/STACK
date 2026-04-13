@@ -78,7 +78,7 @@ class RobotAIAgent:
       </role>
 
       <environment_rules>
-      1. SAFETY: Always call 'await bot.resetPosition();' and 'await sleep(10000);' before executing code.
+      1. SAFETY: Always call 'await bot.resetPosition();' before executing code.
       2. SYNTAX: Use modern async/await JavaScript.
       3. CONTEXT: The 'bot' instance is already initialized. Do not re-require it.
       4. LIBRARIES: Only use 'bot' methods and standard JS.
