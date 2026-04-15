@@ -1,0 +1,189 @@
+
+
+// ===== disable_torque.js =====
+
+/** 
+    * This skill resets the robot's position and disables the torque, ensuring the robot is in a safe state before disabling its motors.
+    */
+   
+async function disable_torque() {
+    await bot.resetPosition();
+    await bot.disableTorque();
+    await bot.speakToHuman("Torque has been disabled.");
+}
+
+// ===== get_distance.js =====
+
+/**
+ * Get distance between two entities in meters.
+ */
+async function get_distance(entityA, entityB) {
+    bot.startMonitoringObjects(entityA, entityB);
+    await sleep(1000);
+    return await bot.distanceBetweenObjects(entityA, entityB);
+}
+
+
+// ===== is_within_distance.js =====
+
+/**
+ * Check whether the distance between two entities is below a threshold.
+ * Returns: { valid: boolean, isClose: boolean, distance: number }
+ */
+async function is_within_distance(entityA, entityB, threshold) {
+    const distance = await get_distance(entityA, entityB);
+
+    if (distance === -1) {
+        return {
+            valid: false,
+            isClose: false,
+            distance: -1
+        };
+    }
+
+    return {
+        valid: true,
+        isClose: distance < threshold,
+        distance: distance
+    };
+}
+
+// ===== mimic_gesture.js =====
+
+/**
+ * Mimic human gesture for N cycles.
+ */
+async function mimic_gesture(cycles = 50) {
+    let count = 0;
+
+    while (count < cycles) {
+        const gesture = await detect_gesture();
+
+        if (gesture === "pre-grasp") {
+            await set_gripper("open");
+        }
+
+        if (gesture === "grasped") {
+            await set_gripper("close");
+        }
+
+        await sleep(100);
+        count++;
+    }
+
+    return { success: true };
+}
+
+
+// ===== move_relative.js =====
+
+/**
+ * Move robot relative to current pose.
+ */
+async function move_relative(x = 0, y = 0, z = 0) {
+    await bot.move(x, y, z);
+}
+
+
+// ===== move_to.js =====
+
+/**
+ * Move robot to absolute position.
+ */
+async function move_to(x, y, z) {
+    await bot.moveTo(x, y, z);
+}
+
+
+// ===== receive_object_from_human.js =====
+
+/**
+ * Receive and object from human with count down.
+ */
+async function receive_object_from_human() {
+    await bot.resetPosition();
+    await bot.openGripper();
+    await bot.speakToHuman("Please place the object in my gripper.");
+    await sleep(2000);
+    await bot.countDownThreeTwoOne();
+    await bot.closeGripper();
+    await bot.speakToHuman("Object secured");
+}
+
+// ===== set_gripper.js =====
+
+/**
+ * Control gripper state.
+ */
+async function set_gripper(state) {
+    if (state === "open") await bot.openGripper();
+    if (state === "close") await bot.closeGripper();
+}
+
+
+// ===== set_led.js =====
+
+/**
+ * Control LED state.
+ */
+async function set_led(state) {
+    if (state === "on") await bot.turnOnLED();
+    if (state === "off") await bot.turnOffLED();
+}
+
+
+// ===== speak.js =====
+
+/**
+ * Speak message to human.
+ */
+async function speak(message) {
+    await bot.speakToHuman(message);
+}
+
+
+// ===== triangular_and_circular_move.js =====
+
+/**
+ * Skill to do a triangular motion horizontally, followed by a vertical circular motion.
+ */
+async function triangular_and_circular_move() {
+    await triangular_motion();
+    await vertical_circular_motion();
+}
+
+// ===== triangular_motion.js =====
+
+/**
+ * Perform horizontal triangular motion.
+ */
+async function triangular_motion() {
+    await move_relative(50, 0, 0);
+    await sleep(1000);
+
+    await move_relative(-25, 43.3, 0);
+    await sleep(1000);
+
+    await move_relative(-25, -43.3, 0);
+    await sleep(1000);
+}
+
+
+// ===== verify_grasp.js =====
+
+/**
+ * Verify whether object is secured in gripper.
+ */
+async function verify_grasp(object_name, grasp_threshold = 0.2) {
+    const distance = await get_distance("robot", object_name);
+
+    if (distance === -1) {
+        return { success: false, reason: "object_not_detected" };
+    }
+
+    if (distance < grasp_threshold) {
+        return { success: true };
+    }
+
+    return { success: false, reason: "grasp_unstable" };
+}

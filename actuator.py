@@ -87,13 +87,17 @@ class RobotServer:
       try:
          if cmd == 'move':
             # 关键修改：将赋值改为加法赋值 (+=) 实现增量移动
-            dx, dy, dz = args
+            dx, dy, dz, spd = args
             self.target['x'] += dx
             self.target['y'] += dy
             self.target['z'] += dz
 
             print(f"[*] Incremental Move: dX={dx}, dY={dy}, dZ={dz} -> New Target: {self.target}")
-            self._execute_move()
+            if not self._execute_move(speed=spd):
+               self.target['x'] -= dx
+               self.target['y'] -= dy
+               self.target['z'] -= dz
+               return False
             return {"status": "success"}
 
          elif cmd == 'setGripper':
@@ -128,12 +132,54 @@ class RobotServer:
          return {"status": "error", "message": str(e)}
       return {"status": "error", "message": "Cmd not found"}
 
-   def _execute_move(self):
-      self.arm.move_to_coords(
-         x=self.target['x'], y=self.target['y'], z=self.target['z'],
-         t=self.target['t'], r=self.target['r'], g=self.target['g'],
-         block=False
-      )
+   # def _execute_move(self):
+   #    if not ( self.arm.move_to_coords(
+   #       x=self.target['x'], y=self.target['y'], z=self.target['z'],
+   #       t=self.target['t'], r=self.target['r'], g=self.target['g'],
+   #    )):
+   #       return {"status": "error", "message": "Motion out of range"}
+   #    return None
+   def _execute_move(self, speed=0.25, block=True):
+      """
+      执行移动命令
+
+      参数:
+          speed: 移动速度，范围 0.1-1.0
+                 - 0.1: 非常慢
+                 - 0.25: 中等速度（默认）
+                 - 0.5: 快速
+                 - 1.0: 最快
+          block: 是否阻塞等待运动完成
+      """
+      # 速度限制
+      speed = max(0.05, min(1.0, speed))
+
+      try:
+         result = self.arm.move_to_coords(
+            x=self.target['x'],
+            y=self.target['y'],
+            z=self.target['z'],
+            t=self.target['t'],
+            r=self.target['r'],
+            g=self.target['g'],
+            spd=speed,
+            block=block
+         )
+
+         if result is False:
+            print(f"[!] Motion out of range or failed")
+            return False
+
+         # 可选：等待运动完成后验证位置
+         if block:
+            current = self.arm.get_cartesian()
+            print(f"[*] Move completed. Current position: ({current['x']:.1f}, {current['y']:.1f}, {current['z']:.1f})")
+
+         return True
+
+      except Exception as e:
+         print(f"[!] Move execution error: {e}")
+         return False
 
    def stop(self):
       """安全停止所有服务"""

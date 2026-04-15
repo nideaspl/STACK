@@ -13,78 +13,131 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     /**
      * Moves the robot's end effector relative to its current position.
      * x (+ forward) , y (+ right), and z (+ up) represent the displacement offset in millimeters.
+     * speed:
+     * - 0.1: slow
+     * - 0.25: default
+     * - 0.5: fast
+     * - 1.0: fastest
      */
-    async move(dx, dy, dz) {
-        // Update internal tracker based on relative movement
+    async move(dx, dy, dz, speed) {
+        console.log(`[Action] move | args=[${dx}, ${dy}, ${dz}], ${speed}] `);
+
         this.currentPos.x += dx;
         this.currentPos.y += dy;
         this.currentPos.z += dz;
-        return await this._sendToLocalhost('move', [dx, dy, dz]);
-    }
 
-    /**
-     * Moves to an absolute coordinate by calculating the
-     * difference from the current internal position.
-     * x (+ forward) , y (+ right), and z (+ up) represent the displacement offset in millimeters.
-     */
-    async moveTo(targetX, targetY, targetZ) {
-        const dx = targetX - this.currentPos.x;
-        const dy = targetY - this.currentPos.y;
-        const dz = targetZ - this.currentPos.z;
+        console.log(`[State] currentPos=${JSON.stringify(this.currentPos)}`);
 
-        console.log(`[moveTo] Target: (${targetX}, ${targetY}, ${targetZ}) | Offset: [${dx}, ${dy}, ${dz}]`);
+        const result = await this._sendToLocalhost('move', [dx, dy, dz, speed]);
 
-        // Use the existing relative move primitive
-        return await this.move(dx, dy, dz);
+        console.log(`[ActionResult] move | result=${JSON.stringify(result)}`);
+        return result;
     }
 
     /**
      * Release the grip by opening the gripper claws.
      */
     async openGripper() {
-        return await this._sendToLocalhost('setGripper', [false]);
+        console.log(`[Action] openGripper`);
+        const result = await this._sendToLocalhost('setGripper', [false]);
+        console.log(`[ActionResult] openGripper | result=${JSON.stringify(result)}`);
+        return result;
     }
 
     /**
      * Secure an object by closing the gripper claws.
      */
     async closeGripper() {
-        return await this._sendToLocalhost('setGripper', [true]);
+        console.log(`[Action] closeGripper`);
+        const result = await this._sendToLocalhost('setGripper', [true]);
+        console.log(`[ActionResult] closeGripper | result=${JSON.stringify(result)}`);
+        return result;
     }
 
     /**
      * Turn on the onboard LED to provide visual feedback to the human (e.g., 'red', 'green', 'blue').
      */
     async turnOnLED() {
-        return await this._sendToLocalhost('turnOnLED');
+        console.log(`[Action] turnOnLED`);
+        const result = await this._sendToLocalhost('turnOnLED');
+        return result;
     }
 
     /**
      * Turn off the onboard LED to provide visual feedback to the human (e.g., 'red', 'green', 'blue').
      */
     async turnOffLED() {
-        return await this._sendToLocalhost('turnOffLED');
+        console.log(`[Action] turnOffLED`);
+        const result = await this._sendToLocalhost('turnOffLED');
+        return result;
     }
 
     /**
-     * Calculate the linear distance in mm between two objects or points (e.g., 'robotic arm' and 'human').
+     * Calculate the linear distance in meters between two objects.
      */
     async distanceBetweenObjects(obj1, obj2) {
-        return await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
+        console.log(`[PerceptionCall] distanceBetweenObjects | args=["${obj1}", "${obj2}"]`);
+
+        const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
+
+        if (result === -1) {
+            console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
+        } else {
+            console.log(`[PerceptionResult] distanceBetweenObjects | value=${result} meters`);
+        }
+
+        return result;
     }
 
     /**
-     * Check if a human hand is present in the camera's field of view. Returns boolean.
+     * Start monitoring two objects before querying distance.
+     */
+    async startMonitoringObjects(obj1, obj2) {
+        console.log(`[PerceptionCall] startMonitoringObjects | args=["${obj1}", "${obj2}"]`);
+
+        const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
+
+        console.log(`[PerceptionResult] startMonitoringObjects | initial_value=${JSON.stringify(result)}`);
+
+        return result;
+    }
+
+    /**
+     * Check if a human hand is present in the camera's field of view.
+     * Returns boolean.
      */
     async isHandDetected() {
-        return await this.getPerception('isHandDetected');
+        console.log(`[PerceptionCall] isHandDetected`);
+
+        try {
+            const result = await this.getPerception('isHandDetected');
+
+            console.log(`[PerceptionResult] isHandDetected | value=${JSON.stringify(result)} | type=${typeof result}`);
+
+            return result;
+        } catch (err) {
+            console.error(`[PerceptionError] isHandDetected | ${err.message}`);
+            throw err;
+        }
     }
 
     /**
-     * Identify the type of hand gesture being made by the human. Returns string: 'none', 'pre-grasp', 'grasped'.
+     * Identify the type of hand gesture being made by the human.
+     * Returns string: 'none', 'pre-grasp', 'grasped'.
      */
     async handGestureType() {
-        return await this.getPerception('handGestureType');
+        console.log(`[PerceptionCall] handGestureType`);
+
+        try {
+            const result = await this.getPerception('handGestureType');
+
+            console.log(`[PerceptionResult] handGestureType | value=${JSON.stringify(result)} | type=${typeof result}`);
+
+            return result;
+        } catch (err) {
+            console.error(`[PerceptionError] handGestureType | ${err.message}`);
+            throw err;
+        }
     }
 
     /**
@@ -136,23 +189,38 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
      * Resets the robot to its home/initial configuration.
      */
     async resetPosition() {
+        console.log(`[Action] resetPosition`);
         this.currentPos = { x: 0, y: 0, z: 0 };
-        return await this._send_to_robot({ type: 'ACTION', cmd: 'reset' }, this.actionPort);
+        console.log(`[State] currentPos reset to origin`);
+
+        const result = await this._send_to_robot(
+            { type: 'ACTION', cmd: 'reset' },
+            this.actionPort
+        );
+
+        console.log(`[ActionResult] resetPosition | result=${JSON.stringify(result)}`);
+        return result;
     }
 
     /**
      * Enable Torque.
      */
-     async enableTorque() {
-        return await this._sendToLocalhost('enableTorque');
-     }
+    async enableTorque() {
+        console.log(`[Action] enableTorque`);
+        const result = await this._sendToLocalhost('enableTorque');
+        console.log(`[ActionResult] enableTorque | result=${JSON.stringify(result)}`);
+        return result;
+    }
 
     /**
      * Disable Torque.
      */
-     async disableTorque() {
-        return await this._sendToLocalhost('disableTorque');
-     }
+    async disableTorque() {
+        console.log(`[Action] disableTorque`);
+        const result = await this._sendToLocalhost('disableTorque');
+        console.log(`[ActionResult] disableTorque | result=${JSON.stringify(result)}`);
+        return result;
+    }
 
     /**
      * Performs a vocal 3-2-1 countdown. Useful for syncing actions with humans.
@@ -183,7 +251,11 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
                 client.destroy();
             });
 
-            client.on('error', (err) => reject(err));
+            client.on('error', (err) => {
+                console.error(`[PerceptionError] ${err.message}`);
+                reject(err);
+            });
+
             client.on('timeout', () => {
                 client.destroy();
                 reject(new Error(`Timeout on perception port ${port}`));
@@ -208,8 +280,13 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
                 client.destroy();
             });
 
-            client.on('error', (err) => reject(err));
+            client.on('error', (err) => {
+                console.error(`[RobotError] ${err.message}`);
+                reject(err);
+            });
+
             client.on('timeout', () => {
+                console.error(`[RobotTimeout] port=${port}`);
                 client.destroy();
                 reject(new Error(`Timeout on robot port ${port}`));
             });
@@ -220,8 +297,10 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     // Perception Primitives -> 12346 (10.0.0.2)
     // ==========================================
     async getPerception(key, args = []) {
+        const sleep = (ms) => new Promise(res => setTimeout(res, ms));
         const result = await this._sendToMacOS({ type: 'GET', key: key, args: args }, this.perceptionPort);
         console.log(`[Perception] Key: ${key}, Value: ${JSON.stringify(result)}`);
+        await sleep(200);
         return result;
     }
 

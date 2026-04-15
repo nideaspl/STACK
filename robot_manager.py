@@ -18,13 +18,66 @@ class RoArmManager:
       self.cartesian_pose = {"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0, "r": 0.0, "g": 0.0}
       # 2. 数据存储：关节空间姿态 (Joints)
       self.joint_pose = {"b": 0.0, "s": 0.0, "e": 0.0, "t": 0.0, "r": 0.0, "g": 0.0}
-
+      self.xyz_bound = {
+         "x": (100, 400),  # 最小X, 最大X
+         "y": (-200, 200),  # 最小Y, 最大Y
+         "z": (0, 300)  # 最小Z, 最大Z
+      }
       self.lock = threading.Lock()
       self.running = True
 
       # 启动后台监听
       self.reader_thread = threading.Thread(target=self._receive_loop, daemon=True)
       self.reader_thread.start()
+    # ==============================
+    # 工作空间安全检查
+    # ==============================
+   def _check_xyz_safe(self, x=None, y=None, z=None):
+      """
+      检查目标位置是否在安全工作空间内
+
+      参数:
+          x, y, z: 目标位置坐标 (mm)，如果为 None 则使用当前位置
+
+      返回:
+          bool: True=安全范围内，False=超出范围
+
+      示例:
+          # 检查单个坐标
+          if not self._check_xyz_safe(x=300):
+              print("X坐标超出范围")
+
+          # 检查完整位置
+          if not self._check_xyz_safe(x=200, y=50, z=150):
+              print("目标位置超出工作空间")
+      """
+      # 获取当前实际位置（用于补全未检查的坐标）
+      current = self.get_cartesian()
+
+      # 使用传入的值，如果没有传入则使用当前位置
+      check_x = x if x is not None else current['x']
+      check_y = y if y is not None else current['y']
+      check_z = z if z is not None else current['z']
+
+      # 检查边界
+      x_min, x_max = self.xyz_bound["x"]
+      y_min, y_max = self.xyz_bound["y"]
+      z_min, z_max = self.xyz_bound["z"]
+
+      # 边界检查
+      if not (x_min <= check_x <= x_max):
+         print(f"⚠️ X坐标超出范围: {check_x:.1f}mm (允许范围: {x_min}~{x_max}mm)")
+         return False
+
+      if not (y_min <= check_y <= y_max):
+         print(f"⚠️ Y坐标超出范围: {check_y:.1f}mm (允许范围: {y_min}~{y_max}mm)")
+         return False
+
+      if not (z_min <= check_z <= z_max):
+         print(f"⚠️ Z坐标超出范围: {check_z:.1f}mm (允许范围: {z_min}~{z_max}mm)")
+         return False
+
+      return True
 
    def _receive_loop(self):
       """解析 1051 类型反馈数据"""
@@ -65,18 +118,89 @@ class RoArmManager:
 
    # --- 控制功能 ---
 
-   def move_to_coords(self, x, y, z, t=0, r=0, g=3.14, spd=0.25, block=False):
+   def move_to_coords(self, x, y, z, t=0, r=0, g=3.14, spd=0.25, block=True):
       """
-      三维直角坐标控制 (T:104)
-      block=True 时使用 104 指令（带插值，阻塞），False 使用 1041（快速，不阻塞）
+      三维直角坐标平滑轨迹控制 (T:104)
+      底层包含曲线速度控制函数，运动平滑
+
+      参数:
+          x, y, z: 目标位置 (mm)
+          t: Pitch角度 (弧度)
+          r: Roll角度 (弧度)
+          g: 夹爪角度 (弧度)
+          spd: 运动速度，范围约0.1-1.0，数值越大越快
+          block: True=阻塞直到运动完成，False=非阻塞
       """
-      cmd_t = 104 if block else 1041
-      cmd = {"T": cmd_t, "x": x, "y": y, "z": z, "t": t, "r": r, "g": g}
-      if block:
-         cmd["spd"] = spd
+      # ==============================
+      # 工作空间检查
+      # ==============================
+      if not self._check_xyz_safe(x, y, z):
+         print("❌ 运动已取消（超出工作空间）")
+         return False
 
-      self._send_json(cmd)
+      cmd = {"T": 104, "x": x, "y": y, "z": z, "t": t, "r": r, "g": g, "spd": spd * 0.4}
 
+      if not block:
+         # 非阻塞模式，但104指令本身会阻塞，这里用线程包装
+         import threading
+         thread = threading.Thread(target=self._send_json, args=(cmd,))
+         thread.daemon = True
+         thread.start()
+      else:
+         self._send_json(cmd)
+         # 等待运动完成（可通过监控反馈位置实现）
+         self._wait_for_motion_complete()
+
+   def _wait_for_motion_complete(self, tolerance=1.0, timeout=30, check_interval=0.1):
+      """
+      等待当前运动完成（通过监测位置变化）
+
+      原理：
+          连续监测机械臂末端位置，当位置变化小于容差且保持稳定时，
+          认为运动已完成。
+
+      参数:
+          tolerance: 位置容差 (mm)，默认 1.0mm
+                    数值越小，判断越精确，但可能等待更久
+          timeout: 超时时间 (秒)，默认 30 秒
+                   超时后强制返回，避免无限等待
+          check_interval: 采样间隔 (秒)，默认 0.1 秒
+
+      返回:
+          bool: True=运动完成，False=超时
+      """
+      start_time = time.time()
+
+      # 获取初始位置
+      last_pos = self.get_cartesian()
+      stable_count = 0
+      required_stable_samples = 3  # 需要连续3次采样都稳定
+
+      while (time.time() - start_time) < timeout:
+         current_pos = self.get_cartesian()
+
+         # 计算位置变化（只监测 x, y, z 三个平移轴）
+         dx = abs(current_pos['x'] - last_pos['x'])
+         dy = abs(current_pos['y'] - last_pos['y'])
+         dz = abs(current_pos['z'] - last_pos['z'])
+
+         # 可选：也监测姿态变化
+         # dt = abs(current_pos['t'] - last_pos['t'])
+         # dr = abs(current_pos['r'] - last_pos['r'])
+
+         # 判断是否稳定（位置变化小于容差）
+         if dx < tolerance and dy < tolerance and dz < tolerance:
+            stable_count += 1
+            if stable_count >= required_stable_samples:
+               return True  # 运动完成
+         else:
+            stable_count = 0  # 还在运动中，重置计数
+
+         last_pos = current_pos
+         time.sleep(check_interval)
+
+      print(f"警告: 等待运动完成超时 ({timeout}秒)")
+      return False  # 超时
    def move_joints_rad(self, b, s, e, w, r, h, spd=0, acc=10):
       """全部关节弧度控制 (T:102)"""
       cmd = {"T": 102, "base": b, "shoulder": s, "elbow": e,
@@ -209,98 +333,3 @@ def main():
 
 if __name__ == "__main__":
    main()
-
-def interactive_control():
-   # 1. 初始化
-   port = input("请输入串口号 (例如 COM3 或 /dev/ttyUSB0): ").strip()
-   arm = RoArmManager(port)
-
-   usage = """
--------------------------------------------------------
-RoArm-M3-S 键盘控制模式:
-1. 输入 'pos': 查看当前笛卡尔坐标和关节弧度
-2. 输入 'move': 进入坐标移动模式 (x, y, z)
-3. 输入 'init': 机械臂复位
-4. 输入 'exit': 退出程序
--------------------------------------------------------
-    """
-   print(usage)
-
-   try:
-      while True:
-         cmd = input("\n[主菜单] 输入指令: ").lower().strip()
-
-         if cmd == 'pos':
-            # 获取并显示当前状态
-            c = arm.get_cartesian()
-            j = arm.get_joints()
-            print("\n=== 当前姿态数据 ===")
-            print(f"笛卡尔坐标: X:{c['x']:.2f}, Y:{c['y']:.2f}, Z:{c['z']:.2f}, Roll:{j['r']:.3f}, Pitch:{c['t']:.2f}")
-            print(f"关节弧度: B:{j['b']:.3f}, S:{j['s']:.3f}, E:{j['e']:.3f}, W:{j['t']:.3f}, R:{j['r']:.3f}")
-
-         elif cmd == 'move':
-            try:
-               print("\n--- 移动模式 (直接回车可取消) ---")
-               x = input("目标 X: ")
-               if not x: continue
-               y = input("目标 Y: ")
-               z = input("目标 Z: ")
-
-               # 执行移动 (默认使用非阻塞 1041 快速移动)
-               arm.move_to_coords(x=float(x), y=float(y), z=float(z))
-               print(f">> 指令已发送: X={x}, Y={y}, Z={z}")
-            except ValueError:
-               print("错误: 请输入有效的数字！")
-
-         elif cmd == 'init':
-            arm.reset()
-            print(">> 正在复位...")
-
-         elif cmd == 'enable_torque':
-            arm.enable_torque()
-            print("开启扭矩锁")
-
-         elif cmd == 'disable_torque':
-            arm.disable_torque()
-            print("关闭扭矩锁")
-
-         elif cmd == 'exit':
-            print("退出中...")
-            break
-
-         else:
-            print("未知指令，请重新输入。")
-
-   except KeyboardInterrupt:
-      print("\n强制退出")
-   finally:
-      arm.close()
-
-
-if __name__ == "__main__":
-   interactive_control()
-
-
-# --- 使用演示 ---
-if __name__ == "__main__":
-   arm = RoArmManager('COM3')  # 修改为你的端口
-
-   time.sleep(1)  # 等待连接稳定
-
-   # 示例 1: 获取当前坐标
-   current_xyz = arm.get_cartesian()
-   print(f"当前位置: X:{current_xyz['x']}, Y:{current_xyz['y']}, Z:{current_xyz['z']}")
-
-   # 示例 2: 移动到指定坐标 (非阻塞)
-   print("正在移动到目标点...")
-   arm.move_to_coords(x=200, y=50, z=150, t=0)
-
-   # 示例 3: 循环监控
-   try:
-      while True:
-         pos = arm.get_cartesian()
-         # 使用 \r 实现原地刷新
-         print(f"\r实时坐标 -> X: {pos['x']:.2f}, Y: {pos['y']:.2f}, Z: {pos['z']:.2f} ", end="")
-         time.sleep(0.1)
-   except KeyboardInterrupt:
-      arm.close()

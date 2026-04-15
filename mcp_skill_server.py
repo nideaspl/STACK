@@ -128,7 +128,30 @@ class SkillManager:
          ids=[name],
          metadatas=[{"name": name}],
       )
+
+   # 删除技能（文件 + 内存 + 向量库）
+   def delete_skill(self, name: str) -> str:
+      if name not in self.skills:
+         return f"Skill '{name}' does not exist."
+
+      # 1️⃣ 删除 JS 文件（唯一持久化来源）
+      file_path = os.path.join(self.ckpt_dir, "skill", "code", f"{name}.js")
+      if os.path.exists(file_path):
+         os.remove(file_path)
+
+      # 2️⃣ 删除内存
+      del self.skills[name]
+
+      # 3️⃣ 删除向量数据库记录
+      try:
+         self.vectordb.delete(ids=[name])
+      except Exception as e:
+         return f"Skill file deleted but vectordb cleanup failed: {e}"
+
+      return f"Skill '{name}' has been permanently deleted."
+
 manager = SkillManager(resume=True)
+
 
 # --- MCP Tools ---
 
@@ -153,83 +176,203 @@ import subprocess
 import tempfile
 
 
+# @mcp.tool()
+# async def execute_code(code: str) -> str:
+#    """
+#    Executes JavaScript code.
+#
+#    CONSTRAINTS:
+#    - Your code must be async-ready.
+#    - Do not re-initialize the 'bot' or 'RobotClient'.
+#    - Returns terminal logs (stdout/stderr) from the robot execution.
+#
+#    AVAILABLE GLOBALS:
+#    - bot: The RobotClient.
+#    - sleep(ms), waitUntil(fn, timeout), countDownThreeTwoOne(): Primitives.
+#    - skills: Object containing learned skills (e.g., await skills.mimic_hand(bot);).
+#    """
+#    current_dir = os.path.dirname(os.path.abspath(__file__))
+#    client_path = os.path.join(current_dir, "robot_socket_client.js").replace("\\", "/")
+#
+#    # Load all previously learned skills as raw strings
+#    skills_code_combined = ""
+#    skills_dir = os.path.join(current_dir, "ckpt", "skill", "code")
+#    if os.path.exists(skills_dir):
+#       for filename in os.listdir(skills_dir):
+#          if filename.endswith(".js"):
+#             with open(os.path.join(skills_dir, filename), 'r', encoding='utf-8') as f:
+#                # We just paste the functions directly into the script
+#                skills_code_combined += f.read() + "\n"
+#
+#    full_code = f"""
+#    const RobotClient = require('{client_path}');
+#    const bot = new RobotClient();
+#    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+#
+#    async function waitUntil(conditionFn, timeoutMs = 30000) {{
+#        const start = Date.now();
+#        while (Date.now() - start < timeoutMs) {{
+#            if (await conditionFn()) return true;
+#            await sleep(500);
+#        }}
+#        throw new Error("Timeout waiting for condition");
+#    }}
+#
+#    // --- LEARNED SKILLS INJECTED HERE ---
+#    {skills_code_combined}
+#    // ------------------------------------
+#
+#    async function run() {{
+#        try {{
+#            {code}
+#        }} catch (e) {{
+#            console.error("Execution Error: " + e.message);
+#        }} finally {{
+#            setTimeout(() => process.exit(0), 100);
+#        }}
+#    }}
+#    run();
+#    """
+#
+#    # 3. 写入临时文件并执行 (逻辑保持不变)
+#    with tempfile.NamedTemporaryFile(suffix=".js", delete=False, mode='w', encoding='utf-8') as f:
+#       f.write(full_code)
+#       temp_path = f.name
+#
+#    try:
+#       process = subprocess.run(
+#          ["node", temp_path],
+#          capture_output=True,
+#          text=True,
+#          timeout=120
+#       )
+#       return f"Execution Log:\n{process.stdout}\nError Log:\n{process.stderr}"
+#    except Exception as e:
+#       return f"Execution Failure: {str(e)}"
+#    finally:
+#       if os.path.exists(temp_path):
+#          os.remove(temp_path)
+
 @mcp.tool()
 async def execute_code(code: str) -> str:
    """
-   Executes JavaScript code.
-
-   CONSTRAINTS:
-   - Your code must be async-ready.
-   - Do not re-initialize the 'bot' or 'RobotClient'.
-   - Returns terminal logs (stdout/stderr) from the robot execution.
-
-   AVAILABLE GLOBALS:
-   - bot: The RobotClient.
-   - sleep(ms), waitUntil(fn, timeout), countDownThreeTwoOne(): Primitives.
-   - skills: Object containing learned skills (e.g., await skills.mimic_hand(bot);).
+   Executes JavaScript code directly.
+   The provided code must be valid inside an async context.
    """
+
    current_dir = os.path.dirname(os.path.abspath(__file__))
    client_path = os.path.join(current_dir, "robot_socket_client.js").replace("\\", "/")
 
-   # Load all previously learned skills as raw strings
+   # Inject learned skills directly as global functions
    skills_code_combined = ""
    skills_dir = os.path.join(current_dir, "ckpt", "skill", "code")
    if os.path.exists(skills_dir):
       for filename in os.listdir(skills_dir):
          if filename.endswith(".js"):
             with open(os.path.join(skills_dir, filename), 'r', encoding='utf-8') as f:
-               # We just paste the functions directly into the script
                skills_code_combined += f.read() + "\n"
 
+   # 🔥 NEW: No wrapper swallowing errors
    full_code = f"""
-   const RobotClient = require('{client_path}'); 
-   const bot = new RobotClient();
-   const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const RobotClient = require('{client_path}');
+const bot = new RobotClient();
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-   async function waitUntil(conditionFn, timeoutMs = 30000) {{
-       const start = Date.now();
-       while (Date.now() - start < timeoutMs) {{
-           if (await conditionFn()) return true;
-           await sleep(500);
-       }}
-       throw new Error("Timeout waiting for condition");
-   }}
+async function waitUntil(conditionFn, timeoutMs = 30000) {{
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {{
+        if (await conditionFn()) return true;
+        await sleep(500);
+    }}
+    throw new Error("Timeout waiting for condition");
+}}
 
-   // --- LEARNED SKILLS INJECTED HERE ---
-   {skills_code_combined}
-   // ------------------------------------
+// --- Injected Skills ---
+{skills_code_combined}
+// ------------------------
 
-   async function run() {{
-       try {{
-           {code}
-       }} catch (e) {{
-           console.error("Execution Error: " + e.message);
-       }} finally {{
-           setTimeout(() => process.exit(0), 100);
-       }}
-   }}
-   run();
-   """
+(async () => {{
+    {code}
+}})().catch(err => {{
+    console.error("Execution Error:");
+    console.error(err);
+    process.exit(1);
+}});
+"""
 
-   # 3. 写入临时文件并执行 (逻辑保持不变)
    with tempfile.NamedTemporaryFile(suffix=".js", delete=False, mode='w', encoding='utf-8') as f:
       f.write(full_code)
       temp_path = f.name
-
+   #
+   # try:
+   #    process = subprocess.run(
+   #       ["node", temp_path],
+   #       capture_output=True,
+   #       text=True,
+   #       timeout=40
+   #    )
+   #
+   #    result = ""
+   #
+   #    if process.stdout:
+   #       result += f"Execution Log:\n{process.stdout}\n"
+   #
+   #    if process.stderr:
+   #       result += f"Error Log:\n{process.stderr}\n"
+   #
+   #    if process.returncode != 0:
+   #       result += f"Process exited with code {process.returncode}\n"
+   #
+   #    return result if result else "Execution completed with no output."
+   #
+   # except Exception as e:
+   #    return f"Execution Failure: {str(e)}"
+   #
+   # finally:
+   #    if os.path.exists(temp_path):
+   #       os.remove(temp_path)
    try:
       process = subprocess.run(
-         ["node", temp_path],
+         ["node", "--input-type=commonjs", temp_path],
          capture_output=True,
          text=True,
-         timeout=120
+         timeout=40
       )
-      return f"Execution Log:\n{process.stdout}\nError Log:\n{process.stderr}"
+
+      result = ""
+
+      if process.stdout:
+         result += f"Execution Log:\n{process.stdout}\n"
+
+      if process.stderr:
+         result += f"Error Log:\n{process.stderr}\n"
+
+      if process.returncode != 0:
+         result += f"Process exited with code {process.returncode}\n"
+
+      return result if result else "Execution completed with no output."
+
+   except subprocess.TimeoutExpired as e:
+      # 🚨 关键修复：timeout 不当 error，而是“部分成功输出”
+      stdout = e.stdout or ""
+      stderr = e.stderr or ""
+
+      result = "⚠️ Execution timed out (partial output returned)\n\n"
+
+      if stdout:
+         result += f"Execution Log:\n{stdout}\n"
+
+      if stderr:
+         result += f"Error Log:\n{stderr}\n"
+
+      return result
+
    except Exception as e:
       return f"Execution Failure: {str(e)}"
+
    finally:
       if os.path.exists(temp_path):
          os.remove(temp_path)
-
 @mcp.tool()
 async def retrieve_relevant_skills(query: str) -> List[str]:
    """
@@ -270,12 +413,61 @@ async function {program_name}() {{
    return f"Skill '{program_name}' is now a global primitive. You can call 'await {program_name}();' in future tasks."
 import re
 import os
+#
+# @mcp.resource("robot://primitives")
+# def get_primitive_docs() -> str:
+#    """
+#    Dynamic documentation generated from robot_socket_client.js
+#    """
+#    client_path = os.path.join(os.path.dirname(__file__), "robot_socket_client.js")
+#
+#    if not os.path.exists(client_path):
+#       return "Error: Source code not found."
+#
+#    with open(client_path, 'r', encoding='utf-8') as f:
+#       content = f.read()
+#
+#    # 匹配模式：寻找注释和紧随其后的 async 函数
+#    pattern = r"/\*\*\s*\n\s*\*\s*(.*?)\n\s*\*/\s*\n\s*async\s+(\w+)\s*\((.*?)\)"
+#    matches = re.findall(pattern, content, re.DOTALL)
+#
+#    doc_header = "## Robot Primitives API Reference\n"
+#    doc_header += "Use these functions inside `async function run() { ... }` blocks.\n\n"
+#
+#    entries = []
+#    for description, func_name, params in matches:
+#       clean_desc = description.replace("*", "").strip()
+#       # 这种紧凑的格式最省 Token，也最利于 LLM 理解
+#       entry = f"### bot.{func_name}({params})\n- Description: {clean_desc}\n- Usage: `await bot.{func_name}({params});`"
+#       entries.append(entry)
+#
+#    return doc_header + "\n\n".join(entries)
 
-@mcp.resource("robot://primitives")
-def get_primitive_docs() -> str:
+
+@mcp.tool()
+async def delete_skill(skill_name: str) -> str:
    """
-   Dynamic documentation generated from robot_socket_client.js
+   Permanently deletes a skill from the system.
+
+   This removes:
+   - The JS file
+   - The in-memory reference
+   - The vector database entry
+
+   Use this if:
+   - A skill has a bug
+   - A skill must be refactored
+   - A skill violates generalization principles
    """
+   return manager.delete_skill(skill_name)
+
+@mcp.tool()
+async def get_primitive_docs() -> str:
+   """
+   Returns the dynamic Robot Primitives API reference.
+   Generated automatically from robot_socket_client.js.
+   """
+
    client_path = os.path.join(os.path.dirname(__file__), "robot_socket_client.js")
 
    if not os.path.exists(client_path):
@@ -284,18 +476,21 @@ def get_primitive_docs() -> str:
    with open(client_path, 'r', encoding='utf-8') as f:
       content = f.read()
 
-   # 匹配模式：寻找注释和紧随其后的 async 函数
+   # Match /** comment */ followed by async function
    pattern = r"/\*\*\s*\n\s*\*\s*(.*?)\n\s*\*/\s*\n\s*async\s+(\w+)\s*\((.*?)\)"
    matches = re.findall(pattern, content, re.DOTALL)
 
    doc_header = "## Robot Primitives API Reference\n"
-   doc_header += "Use these functions inside `async function run() { ... }` blocks.\n\n"
+   doc_header += "Use these functions inside async functions.\n\n"
 
    entries = []
    for description, func_name, params in matches:
       clean_desc = description.replace("*", "").strip()
-      # 这种紧凑的格式最省 Token，也最利于 LLM 理解
-      entry = f"### bot.{func_name}({params})\n- Description: {clean_desc}\n- Usage: `await bot.{func_name}({params});`"
+      entry = (
+         f"### bot.{func_name}({params})\n"
+         f"- Description: {clean_desc}\n"
+         f"- Usage: `await bot.{func_name}({params});`"
+      )
       entries.append(entry)
 
    return doc_header + "\n\n".join(entries)

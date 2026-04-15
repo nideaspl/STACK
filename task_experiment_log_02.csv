@@ -1,0 +1,28 @@
+timestamp,task_name,available_skills,prompt_history,execution_times,task_success,human_total,safety_intervention,grasp_adjustment,manual_reset,skill_calls_total,unique_skills_used,subjective_score
+2026-04-14T14:53:34.782987,Reset Position,24,Reset to home position.,26.718,1,0,0,0,0,2,2,5
+2026-04-14T14:54:18.360497,Relative Move,24,Move forward 20mm.,10.817,1,0,0,0,0,1,1,5
+2026-04-14T14:55:52.589015,Absolute Move,24,"Move to (30, 0, 10).",24.587,1,0,0,0,0,1,1,5
+2026-04-14T14:57:02.633297,Gripper Close & Verify,24,Close the gripper.,23.421,1,0,0,0,0,3,3,5
+2026-04-14T15:25:25.109053,Reactive LED,27,Turn on LED when human is closer than 0.7m,291.087,1,0,0,0,0,11,4,5
+2026-04-14T15:41:58.686819,Hand Detection,29,Tell me if my hand is visible.,17.918,1,0,0,0,0,4,4,5
+2026-04-14T15:43:43.435494,Countdown,29,Count down 3-2-1.,47.349,1,0,0,0,0,4,4,5
+2026-04-14T15:54:37.434708,Receive and Release,30,Receive a banana and release it when I show pre-grasp.,47.145,1,0,0,0,0,3,3,5
+2026-04-14T15:59:24.435643,Receive -> Move -> Release,30,"Receive object, move forward 10cm, release. | Do it | Sorry, but you need to grasp it and wait some time before releasing",18.518 | 39.775 | 89.98,1,1,1,0,0,9,5,4
+2026-04-14T16:10:07.568244,Approach Until Threshold,31,Move toward the banana until distance < 0.25m.,46.536,1,0,0,0,0,6,5,4
+2026-04-14T16:31:36.870013,Conditional Branch,32,"If you detect a bottle, say it. Otherwise wait. | Do it, with a banana",30.758 | 23.462,1,0,0,0,0,5,4,4
+2026-04-14T16:33:27.319185,Triangle After Grasp,33,Grab the banana and then move in a triangle.,64.776,1,0,0,0,0,5,3,5
+2026-04-14T16:40:33.752332,Grab the object ,33,"Grab the banana | No, you didn't grasp it. You need to open gripper, count down and grasp it",50.096 | 30.137,1,2,1,1,0,4,3,4
+2026-04-14T16:43:38.448722,Multi-condition Release,33,Release only if I am 0.9 meters away AND show pre-grasp. | Do it,17.857 | 54.225,1,1,0,1,0,5,5,5
+2026-04-14T16:45:02.618154,Safety Interrupt,34,Move forward but stop if human detected.,48.064,1,0,0,0,0,4,4,5
+2026-04-14T16:50:24.669443,Retry Grasp,35,"Try to grasp a banana. If unstable, retry 3 times. | No, you didn't grasp the banana. Please wait some time for me to give it to you. And wait until it is stable (you can shake and see if the distance is within range) | No, by shaking, I mean do a triangular motion",41.291 | 51.639 | 57.364,1,2,1,1,0,11,5,5
+2026-04-14T16:53:24.252850,Timeout Handover,36,"Wait for object 10s. If not received, say timeout. | Do this with banana | No, the banana is only detected, but you need to wait for it is inside your claw and count down",20.583 | 27.266 | 37.759,1,2,0,1,0,7,5,5
+2026-04-14T17:01:00.357802,Adjust and Retry,37,"If grasp fails, move 5mm forward and retry. | Now, retry grasp with forward move, with banana now | It is okay. Try again | No, the logic is wrong. Distance is only valuable after you grasp it, secure it and shake it. | do it",27.658 | 64.272 | 26.14 | 18.403 | 48.6,1,3,0,3,0,8,5,4
+2026-04-14T17:09:37.307784,Drop Detection,39,"Take a banana | If object (banana) disappears from gripper, notify me. | Try again. Like, you can say like the banana has dropped if the distance is greater than 0.2",42.333 | 111.678 | 35.967,1,1,0,1,0,9,5,3
+2026-04-14T17:13:03.679190,Human Interrupt Mid-Motion,39,"If human suddenly appears during motion, stop. | No, do it with hand instead | Do it",31.744 | 16.497 | 26.256,1,0,0,0,0,7,4,5
+2026-04-14T17:17:38.966246,Novel Sequence,69,"Receive banana, blink LED twice, move backward 5cm, release. | Execute",18.176 | 36.266,1,0,0,0,0,8,4,5
+2026-04-14T17:19:15.066430,Conditional Handover After Motion,70,"Move to (20,0,0), then give me the object if I show pre-grasp.",52.816,1,0,0,0,0,3,3,5
+2026-04-14T17:22:03.169727,Reactive During Pattern,70,"Move in a triangle. If human comes closer than 0.4m, pause. | You need to do it for 3 iterations",50.606 | 49.305,1,0,0,0,0,7,4,5
+2026-04-14T17:24:23.978209,Implicit Instruction,71,"Take it, hold it, give it back when I'm ready. | Do it",19.057 | 41.547,1,0,0,0,0,5,4,5
+2026-04-14T17:31:32.322581,Multi-object Reasoning,72,"If banana is closer than bottle, grab banana. | You didn't open gripper and didn't grasp the banana. | Can you first try grasp the banana? You need to come closer than 0.1 | Yes, now do the full task. By the way, set the distance to 0.06 | Sorry, but 0.06 is too small, try 0.1. Do it again",41.508 | 37.4 | 39.208 | 44.065 | 32.82,0,4,1,3,0,7,3,2
+2026-04-14T17:35:03.441455,Long Horizon Task,72,"Reset. Receive object. Wait 3s. Move to (0, 10, 10). Release | Do it",20.238 | 35.971,1,0,0,0,0,6,4,5
+2026-04-14T17:43:48.588478,Human-aware Behavior,73,"Approach slowly. If I step back, follow me 5cm. | Do it | Can you do it, but only for 1 iteration? Also, be less sensitive to small noise | Try with 20 seconds tial, also, use 1 second as the interval",22.623 | 191.726 | 50.695 | 57.167,1,2,2,0,0,16,5,4
