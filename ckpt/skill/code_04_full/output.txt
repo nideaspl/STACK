@@ -1,0 +1,576 @@
+
+
+// ===== announce_object_appearance.js =====
+
+/** 
+    * Continuously monitors for the appearance of a specified object and announces its presence when detected.
+    */
+   
+async function announce_object_appearance(object_name) {
+    try {
+        // Start monitoring the object
+        await bot.startMonitoringObject(object_name);
+
+        while (true) {
+            // Check if the object is detected
+            const isDetected = await bot.isObjectDetected(object_name);
+
+            if (isDetected) {
+                // Announce the object's presence
+                await bot.speakToHuman(`A ${object_name} has appeared in the scene.`);
+                break; // Exit the loop after announcing
+            }
+
+            // Wait for a short interval before checking again
+            await sleep(500);
+        }
+
+        return { success: true };
+    } catch (error) {
+        // Handle errors and return failure
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== approach_and_open_gripper.js =====
+
+/** 
+    * Approaches a specified object until it is within a given distance threshold and opens the gripper.
+    */
+   
+async function approach_and_open_gripper(object_name, threshold = 0.15, step_size = 50, speed = 0.25) {
+    try {
+        // Start monitoring the object
+        await bot.startMonitoringObject(object_name);
+
+        while (true) {
+            // Measure the distance between the robot and the object
+            const distance = await bot.distanceBetweenObjects(object_name, "robot");
+
+            // Handle invalid distance readings
+            if (distance === -1) {
+                await bot.speakToHuman(`Unable to detect the ${object_name}. Please ensure it is visible.`);
+                await bot.resetPosition();
+                return { success: false, reason: "Object not detected." };
+            }
+
+            // Check if the distance is within the threshold
+            if (distance <= threshold) {
+                await bot.speakToHuman(`The ${object_name} is within the threshold distance.`);
+                await bot.openGripper();
+                return { success: true };
+            }
+
+            // Move closer to the object
+            await bot.move(step_size, 0, 0, speed);
+        }
+    } catch (error) {
+        await bot.speakToHuman(`An error occurred while approaching the ${object_name}.`);
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== blink_led.js =====
+
+/** 
+    * Blinks the LED at a specified frequency (Hz) for a given duration (seconds).
+    */
+   
+async function blink_led(frequency, duration) {
+    const interval = 1000 / frequency; // Calculate interval in milliseconds
+    const cycles = Math.floor((duration * 1000) / interval); // Total cycles
+
+    for (let i = 0; i < cycles; i++) {
+        await bot.turnOnLED();
+        await sleep(interval / 2); // LED on for half the interval
+        await bot.turnOffLED();
+        await sleep(interval / 2); // LED off for half the interval
+    }
+}
+
+// ===== circular_motion_vertical.js =====
+
+/** 
+    * Performs a circular motion vertically, parameterized by radius, speed, and steps.
+    */
+   
+async function circular_motion_vertical(radius = 30, motionSpeed = 0.25, steps = 36) {
+    try {
+        const angleStep = (2 * Math.PI) / steps;
+        for (let i = 0; i < steps; i++) {
+            const x = radius * Math.cos(i * angleStep);
+            const z = radius * Math.sin(i * angleStep);
+            await bot.move(x, 0, z, motionSpeed);
+        }
+        return { success: true };
+    } catch (error) {
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== detect_object.js =====
+
+/** 
+    * Detects whether a specified object is present in the camera's field of view.
+    */
+   
+async function detect_object(object_name) {
+    try {
+        // Start monitoring the object
+        await bot.startMonitoringObject(object_name);
+
+        // Check if the object is detected
+        const isDetected = await bot.isObjectDetected(object_name);
+
+        return { success: isDetected };
+    } catch (error) {
+        // Handle errors and return failure
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== disable_torque_after_countdown.js =====
+
+/** 
+    * Performs a 3-second countdown and then disables the robot's torque.
+    */
+   
+async function disable_torque_after_countdown() {
+    await bot.countDownThreeTwoOne();
+    await bot.disableTorque();
+}
+
+// ===== disable_torque_if_hand_detected.js =====
+
+/** 
+    * Disables the robot's torque safely if a human hand is detected in the camera's field of view.
+    */
+   
+async function disable_torque_if_hand_detected() {
+    try {
+        const handDetected = await bot.isHandDetected();
+        if (handDetected) {
+            await bot.speakToHuman("Human hand detected. Disabling torque for safety.");
+            await bot.countDownThreeTwoOne();
+            await bot.disableTorque();
+            return { success: true };
+        } else {
+            return { success: false, reason: "No human hand detected." };
+        }
+    } catch (error) {
+        await bot.speakToHuman("Error occurred while checking for human hand or disabling torque.");
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== enable_torque_after_countdown.js =====
+
+/** 
+    * Performs a 3-second countdown and then enables the robot's torque.
+    */
+   
+async function enable_torque_after_countdown() {
+    await bot.countDownThreeTwoOne();
+    await bot.enableTorque();
+}
+
+// ===== horizontal_shaking_with_countdown.js =====
+
+/** 
+    * Performs horizontal shaking for a specified duration and frequency after a countdown.
+    */
+   
+async function horizontal_shaking_with_countdown(durationSeconds, frequencyHz) {
+    try {
+        await bot.countDownThreeTwoOne();
+        const startTime = Date.now();
+        const shakeInterval = 1000 / (frequencyHz * 2);
+        const shakeDistance = 20;
+        while ((Date.now() - startTime) / 1000 < durationSeconds) {
+            await bot.move(0, shakeDistance, 0, 0.25);
+            await sleep(shakeInterval);
+            await bot.move(0, -shakeDistance, 0, 0.25);
+            await sleep(shakeInterval);
+        }
+        return { success: true };
+    } catch (error) {
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== measure_distance_between_objects.js =====
+
+/** 
+    * Measures and reports the distance between two specified objects. Ensures both objects are monitored before measurement.
+    */
+   
+async function measure_distance_between_objects(object1, object2) {
+    await bot.startMonitoringObject(object1);
+    await bot.startMonitoringObject(object2);
+
+    const distance = await bot.distanceBetweenObjects(object1, object2);
+
+    if (distance === -1) {
+        return { success: false, reason: "Objects not detected in the field of view." };
+    }
+
+    return { success: true, distance: distance };
+}
+
+// ===== monitor_object_distance.js =====
+
+/** 
+    * Continuously monitors the distance of a specified object and handles invalid readings safely by providing feedback to the human operator.
+    */
+   
+async function monitor_object_distance(object_name) {
+    try {
+        // Start monitoring the object
+        await bot.startMonitoringObject(object_name);
+
+        while (true) {
+            // Measure the distance between the object and the robot
+            const distance = await bot.distanceBetweenObjects(object_name, "robot");
+
+            if (distance === -1) {
+                // Handle invalid readings
+                await bot.speakToHuman(`Unable to detect ${object_name}. Please ensure it is visible.`);
+                await sleep(1000); // Wait before retrying
+                continue;
+            }
+
+            // Announce the distance
+            await bot.speakToHuman(`The distance to the ${object_name} is ${distance.toFixed(2)} meters.`);
+
+            // Wait for a short interval before measuring again
+            await sleep(1000);
+        }
+    } catch (error) {
+        // Handle unexpected errors
+        await bot.speakToHuman(`An error occurred while monitoring ${object_name}: ${error.message}`);
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== move_up_and_return.js =====
+
+/** 
+    * Moves the robotic arm upward by a specified distance in mm (limited to 5 cm) and then returns to the original position.
+    */
+   
+async function move_up_and_return(distance_mm) {
+    try {
+        // Convert mm to robot units (1 cm = 10 units)
+        const distance_units = distance_mm * 10;
+
+        // Move upward by the specified distance
+        await bot.move(0, 0, Math.min(distance_units, 50), 0.25); // Limit movement to 50 units (5 cm)
+
+        // Return to the original position
+        await bot.move(0, 0, -Math.min(distance_units, 50), 0.25);
+
+        return { success: true };
+    } catch (error) {
+        // Safety reset in case of failure
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== multimodal_dance.js =====
+
+/** 
+    * Performs a multimodal dance with movement, LED interaction, vocal sound, and rhythm.
+    */
+   
+async function multimodal_dance() {
+    try {
+        // Step 1: Perform circular motion vertically
+        const circularResult = await circular_motion_vertical(30, 0.5, 36);
+        if (!circularResult.success) {
+            throw new Error("Circular motion failed: " + circularResult.reason);
+        }
+
+        // Step 2: Perform horizontal shaking with rhythm
+        const shakingResult = await horizontal_shaking_with_countdown(5, 2);
+        if (!shakingResult.success) {
+            throw new Error("Horizontal shaking failed: " + shakingResult.reason);
+        }
+
+        // Step 3: LED interaction
+        await blink_led(3, 5); // Blink LED at 3 Hz for 5 seconds
+
+        // Step 4: Vocal sound
+        await bot.speak("Enjoy the dance!");
+
+        return { success: true };
+    } catch (error) {
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== open_and_close_gripper.js =====
+
+/** 
+    * Opens the gripper for 3 seconds and then closes it.
+    */
+   
+async function open_and_close_gripper() {
+    await bot.openGripper();
+    await sleep(3000); // Wait for 3 seconds
+    await bot.closeGripper();
+}
+
+// ===== receive_object_with_feedback.js =====
+
+/** 
+    * Opens the gripper, provides voice feedback, performs a countdown, and grasps the specified object safely.
+    */
+   
+async function receive_object_with_feedback(object_name) {
+    try {
+        // Step 1: Open the gripper
+        await bot.openGripper();
+
+        // Step 2: Provide voice feedback
+        await bot.speakToHuman(`I am ready to receive the ${object_name}.`);
+
+        // Step 3: Perform a countdown
+        await bot.countDownThreeTwoOne();
+
+        // Step 4: Close the gripper to grasp the object
+        await bot.closeGripper();
+
+        // Step 5: Confirm grasp
+        const isGripperClosed = await bot.isGripperClosed();
+        if (isGripperClosed) {
+            await bot.speakToHuman(`I have successfully grasped the ${object_name}.`);
+            return { success: true };
+        } else {
+            await bot.speakToHuman(`Failed to grasp the ${object_name}. Please try again.`);
+            return { success: false, reason: "Gripper did not close properly." };
+        }
+    } catch (error) {
+        await bot.speakToHuman(`An error occurred while trying to receive the ${object_name}.`);
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== receive_object_with_led_feedback.js =====
+
+/** 
+    * Receives an object with LED feedback indicating success or failure.
+    */
+   
+async function receive_object_with_led_feedback(object_name) {
+    const receiveResult = await receive_object_with_feedback(object_name);
+    if (receiveResult.success) {
+        await blink_led(2, 3);
+    } else {
+        await bot.turnOnLED();
+        await sleep(3000);
+        await bot.turnOffLED();
+    }
+}
+
+// ===== reset_and_confirm.js =====
+
+/** 
+    * Resets the robot to its default position and verbally confirms completion.
+    */
+   
+async function reset_and_confirm() {
+    await bot.resetPosition();
+    await bot.speakToHuman('Reset to default position completed.');
+}
+
+// ===== speak_current_time_naturally.js =====
+
+/** 
+    * Speaks the current system time in a natural, conversational format using text-to-speech.
+    */
+   
+async function speak_current_time_naturally() {
+    const now = new Date();
+    const hours = now.getHours();
+    const minutes = now.getMinutes();
+
+    const formattedHours = hours % 12 || 12; // Convert to 12-hour format
+    const period = hours >= 12 ? 'PM' : 'AM';
+    const timeString = `It's currently ${formattedHours}:${minutes < 10 ? '0' + minutes : minutes} ${period}.`;
+
+    await bot.speakToHuman(timeString);
+}
+
+// ===== triangular_motion_horizontal.js =====
+
+/** 
+    * Performs a triangular motion horizontally without grasping any object. The motion is parameterized by distance and speed.
+    */
+   
+async function triangular_motion_horizontal(motionDistance = 30, motionSpeed = 0.25) {
+    try {
+        // Perform triangular motion horizontally
+
+        // Move to the first vertex of the triangle
+        await bot.move(motionDistance, 0, 0, motionSpeed);
+
+        // Move to the second vertex of the triangle
+        await bot.move(-motionDistance / 2, motionDistance, 0, motionSpeed);
+
+        // Move to the third vertex of the triangle
+        await bot.move(-motionDistance / 2, -motionDistance, 0, motionSpeed);
+
+        return { success: true };
+    } catch (error) {
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== triangular_motion_with_grasp.js =====
+
+/** 
+    * Approaches an object, grasps it, performs a triangular motion, and verifies grasp stability.
+    */
+   
+async function triangular_motion_with_grasp(object_name) {
+    try {
+        // Step 1: Approach the object and open the gripper
+        const approachResult = await approach_and_open_gripper(object_name, 0.15);
+        if (!approachResult.success) {
+            return { success: false, reason: "Failed to approach the object." };
+        }
+
+        // Step 2: Close the gripper to grasp the object
+        await bot.closeGripper();
+
+        // Step 3: Perform triangular motion
+        const motionDistance = 30; // 30 mm
+        const motionSpeed = 0.25; // Default speed
+
+        // Move to the first vertex of the triangle
+        await bot.move(motionDistance, 0, 0, motionSpeed);
+        await bot.move(-motionDistance / 2, motionDistance, 0, motionSpeed);
+        await bot.move(-motionDistance / 2, -motionDistance, 0, motionSpeed);
+
+        // Step 4: Verify grasp stability
+        const verifyResult = await verify_grasp(object_name, 0.05);
+        if (!verifyResult.success) {
+            return { success: false, reason: "Grasp verification failed." };
+        }
+
+        return { success: true };
+    } catch (error) {
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== turn_on_led_near_human.js =====
+
+/** 
+    * Turns on the LED when a human is closer than the specified threshold distance in meters, and turns it off otherwise.
+    */
+   
+async function turn_on_led_near_human(threshold) {
+    while (true) {
+        const distance = await bot.distanceBetweenObjects("human", "robot");
+        if (distance < threshold) {
+            await bot.turnOnLED();
+        } else {
+            await bot.turnOffLED();
+        }
+        await sleep(500); // Check every 500ms
+    }
+}
+
+// ===== verify_grasp.js =====
+
+/** 
+    * Verifies if the robot has securely grasped a specified object by measuring the distance between the object and the robot. Allows a customizable threshold for verification and provides voice feedback.
+    */
+   
+async function verify_grasp(object_name, threshold = 0.05) {
+    try {
+        // Start monitoring the object
+        await bot.startMonitoringObject(object_name);
+
+        // Measure the distance between the robot and the object
+        const distance = await bot.distanceBetweenObjects(object_name, "robot");
+
+        // Handle invalid distance readings
+        if (distance === -1) {
+            await bot.speakToHuman(`Unable to detect the ${object_name} for grasp verification. Please ensure it is visible.`);
+            return { success: false, reason: "Object not detected for distance measurement." };
+        }
+
+        // Check if the distance is within the specified threshold
+        if (distance < threshold) {
+            await bot.speakToHuman(`The ${object_name} is securely grasped.`);
+            return { success: true };
+        } else {
+            await bot.speakToHuman(`The ${object_name} is not securely grasped. Please adjust.`);
+            return { success: false, reason: "Object is not within grasping range." };
+        }
+    } catch (error) {
+        await bot.speakToHuman(`An error occurred while verifying the grasp of the ${object_name}.`);
+        return { success: false, reason: error.message };
+    }
+}
+
+// ===== wait_and_open_gripper.js =====
+
+/** 
+    * Waits for the human to move a specified distance away, then opens the gripper when a pre-grasp gesture is detected.
+    */
+   
+async function wait_and_open_gripper(human_name, distance_threshold = 0.7) {
+    try {
+        // Start monitoring the human
+        await bot.startMonitoringObject(human_name);
+
+        // Wait until the human moves away by the specified distance
+        while (true) {
+            const distance = await bot.distanceBetweenObjects(human_name, "robot");
+
+            if (distance === -1) {
+                await bot.speakToHuman("Unable to detect the human. Please ensure visibility.");
+                await bot.resetPosition();
+                return { success: false, reason: "Human not detected." };
+            }
+
+            if (distance >= distance_threshold) {
+                await bot.speakToHuman("Human is at a safe distance.");
+                break;
+            }
+
+            await sleep(500); // Wait before rechecking
+        }
+
+        // Wait for the pre-grasp gesture
+        while (true) {
+            const gesture = await bot.handGestureType();
+
+            if (gesture === "pre-grasp") {
+                await bot.speakToHuman("Pre-grasp gesture detected. Opening gripper.");
+                await bot.openGripper();
+                return { success: true };
+            }
+
+            await sleep(500); // Wait before rechecking
+        }
+    } catch (error) {
+        await bot.speakToHuman("An error occurred while waiting for the human or detecting the gesture.");
+        await bot.resetPosition();
+        return { success: false, reason: error.message };
+    }
+}

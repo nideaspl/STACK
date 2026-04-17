@@ -11,6 +11,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+import re
 
 load_dotenv()
 
@@ -522,7 +523,7 @@ class RobotAIAgent:
         You are not expanding the library.
         """
 
-        messages = [SystemMessage(content=system_prompt_no_skill_reuse )]
+        messages = [SystemMessage(content=system_prompt_incremental_skill_composer )]
 
         prompt_history = []
         execution_times = []
@@ -553,8 +554,6 @@ class RobotAIAgent:
                   args = tool_call["args"]
                   call_id = tool_call["id"]
 
-                  skill_calls.append(name)
-
                   print("\n==============================")
                   print("🔧 TOOL CALL DETECTED")
                   print(f"🆔 ID: {call_id}")
@@ -567,6 +566,24 @@ class RobotAIAgent:
                      code_to_run = args.get("code", "")
                      print("\n💻 Generated JavaScript Code:\n")
                      print(code_to_run)
+                     # ===============================
+                     # REAL SKILL CALL EXTRACTION
+                     # ===============================
+
+                     existing_skills = set()
+
+                     skill_dir = os.path.join(".", "ckpt", "skill", "code")
+                     if os.path.exists(skill_dir):
+                        for f in os.listdir(skill_dir):
+                           if f.endswith(".js"):
+                              existing_skills.add(f[:-3])  # remove .js
+
+                     # match: await skill_name(
+                     matches = re.findall(r"await\s+([a-zA-Z_]\w*)\s*\(", code_to_run)
+
+                     for skill in matches:
+                        if skill in existing_skills:
+                           skill_calls.append(skill)
 
                      confirm = input("\n⚠️ Execute this tool? (yes/no): ").strip().lower()
                      if confirm not in ["yes", "y"]:

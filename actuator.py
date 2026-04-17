@@ -130,7 +130,7 @@ class RobotServer:
             print(f"[*] Disable Torque")
       except Exception as e:
          return {"status": "error", "message": str(e)}
-      return {"status": "error", "message": "Cmd not found"}
+      return {"status": "success"}
 
    # def _execute_move(self):
    #    if not ( self.arm.move_to_coords(

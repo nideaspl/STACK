@@ -386,31 +386,31 @@ async function waitUntil(conditionFn, timeoutMs = 30000) {{
 #
 #    docs = manager.vectordb.similarity_search(query, k=k)
 #    return [manager.skills[doc.metadata["name"]]["code"] for doc in docs]
-
-@mcp.tool()
-async def save_the_skill(program_name: str, program_code: str, task_description: str) -> str:
-   """
-   Permanently saves a successful JavaScript function into the skill library.
-   Skills saved here become globally available functions for future tasks.
-
-   Args:
-       program_name: A snake_case name (e.g., 'wave_hand').
-       program_code: The JavaScript code. MUST be a standalone async function
-                     (e.g., 'async function wave_hand() { ... }').
-       task_description: A clear explanation of what this code achieves.
-   """
-   # Clean up: If the LLM didn't wrap the code in a function, we do it for them.
-   # This makes the library much more robust.
-   if f"async function {program_name}" not in program_code:
-       sanitized_code = f"""
-async function {program_name}() {{
-{program_code}
-}}"""
-   else:
-       sanitized_code = program_code
-
-   manager.save_skill(program_name, sanitized_code, task_description)
-   return f"Skill '{program_name}' is now a global primitive. You can call 'await {program_name}();' in future tasks."
+#
+# @mcp.tool()
+# async def save_the_skill(program_name: str, program_code: str, task_description: str) -> str:
+#    """
+#    Permanently saves a successful JavaScript function into the skill library.
+#    Skills saved here become globally available functions for future tasks.
+#
+#    Args:
+#        program_name: A snake_case name (e.g., 'wave_hand').
+#        program_code: The JavaScript code. MUST be a standalone async function
+#                      (e.g., 'async function wave_hand() { ... }').
+#        task_description: A clear explanation of what this code achieves.
+#    """
+#    # Clean up: If the LLM didn't wrap the code in a function, we do it for them.
+#    # This makes the library much more robust.
+#    if f"async function {program_name}" not in program_code:
+#        sanitized_code = f"""
+# async function {program_name}() {{
+# {program_code}
+# }}"""
+#    else:
+#        sanitized_code = program_code
+#
+#    manager.save_skill(program_name, sanitized_code, task_description)
+#    return f"Skill '{program_name}' is now a global primitive. You can call 'await {program_name}();' in future tasks."
 import re
 import os
 #

@@ -21,15 +21,11 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
      */
     async move(dx, dy, dz, speed) {
         console.log(`[Action] move | args=[${dx}, ${dy}, ${dz}], ${speed}] `);
-
         this.currentPos.x += dx;
         this.currentPos.y += dy;
         this.currentPos.z += dz;
-
         console.log(`[State] currentPos=${JSON.stringify(this.currentPos)}`);
-
         const result = await this._sendToLocalhost('move', [dx, dy, dz, speed]);
-
         console.log(`[ActionResult] move | result=${JSON.stringify(result)}`);
         return result;
     }
@@ -55,7 +51,7 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
-     * Turn on the onboard LED to provide visual feedback to the human (e.g., 'red', 'green', 'blue').
+     * Turn on the onboard LED to provide visual feedback to the human.
      */
     async turnOnLED() {
         console.log(`[Action] turnOnLED`);
@@ -64,7 +60,7 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
-     * Turn off the onboard LED to provide visual feedback to the human (e.g., 'red', 'green', 'blue').
+     * Turn off the onboard LED to provide visual feedback to the human.
      */
     async turnOffLED() {
         console.log(`[Action] turnOffLED`);
@@ -73,32 +69,55 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
+     * Check if an object is present in the camera's field of view.
+     * Returns boolean.
+     */
+    async isObjectDetected(obj) {
+        console.log(`[PerceptionCall] isObjectDetected`);
+        try {
+            const result = await this.getPerception('isObjectDetected', [obj]);
+            console.log(`[PerceptionResult] isObjectDetected | value=${JSON.stringify(result)} | type=${typeof result}`);
+            return result;
+        } catch (err) {
+            console.error(`[PerceptionError] isObjectDetected | ${err.message}`);
+            throw err;
+        }
+    }
+
+    /**
      * Calculate the linear distance in meters between two objects.
      */
     async distanceBetweenObjects(obj1, obj2) {
         console.log(`[PerceptionCall] distanceBetweenObjects | args=["${obj1}", "${obj2}"]`);
-
-        const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
-
-        if (result === -1) {
-            console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
-        } else {
-            console.log(`[PerceptionResult] distanceBetweenObjects | value=${result} meters`);
+        try {
+            const detected1 = await this.isObjectDetected(obj1);
+            const detected2 = await this.isObjectDetected(obj2);
+            if (!detected1 || !detected2) {
+                console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
+                return -1;
+            }
+            const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
+            if (result === -1) {
+                console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
+            } else {
+                console.log(`[PerceptionResult] distanceBetweenObjects | value=${result} meters`);
+            }
+            return result;
+        } catch (err) {
+            console.error(`[PerceptionError] distanceBetweenObjects | ${err.message}`);
+            throw err;
         }
-
-        return result;
     }
 
     /**
-     * Start monitoring two objects before querying distance.
+     * Start monitoring an object. This should be called before perception of any objects.
      */
-    async startMonitoringObjects(obj1, obj2) {
-        console.log(`[PerceptionCall] startMonitoringObjects | args=["${obj1}", "${obj2}"]`);
-
-        const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
-
-        console.log(`[PerceptionResult] startMonitoringObjects | initial_value=${JSON.stringify(result)}`);
-
+    async startMonitoringObject(obj) {
+        const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+        console.log(`[PerceptionCall] startMonitoringObject | args=["${obj}"]`);
+        const result = await this.getPerception('isObjectDetected', [obj]);
+        await sleep(1000);
+        console.log(`[PerceptionResult] startMonitoringObject | initial_value=${JSON.stringify(result)}`);
         return result;
     }
 
@@ -108,12 +127,9 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
      */
     async isHandDetected() {
         console.log(`[PerceptionCall] isHandDetected`);
-
         try {
             const result = await this.getPerception('isHandDetected');
-
             console.log(`[PerceptionResult] isHandDetected | value=${JSON.stringify(result)} | type=${typeof result}`);
-
             return result;
         } catch (err) {
             console.error(`[PerceptionError] isHandDetected | ${err.message}`);
@@ -127,18 +143,16 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
      */
     async handGestureType() {
         console.log(`[PerceptionCall] handGestureType`);
-
         try {
             const result = await this.getPerception('handGestureType');
-
             console.log(`[PerceptionResult] handGestureType | value=${JSON.stringify(result)} | type=${typeof result}`);
-
             return result;
         } catch (err) {
             console.error(`[PerceptionError] handGestureType | ${err.message}`);
             throw err;
         }
     }
+
 
     /**
      * Check the current state of the robotic gripper. Returns true if closed, false if open.
@@ -162,26 +176,16 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     async speakToHuman(message) {
         const sleep = (ms) => new Promise(res => setTimeout(res, ms));
         console.log(`[Robot Speech]: ${message}`);
-
         const payload = {
             type: 'ACTION',
             cmd: 'speakToHuman',
             args: [message]
         };
-
-        // 1️⃣ 统计单词数（按空格分割）
         const wordCount = message.trim().split(/\s+/).length;
-
-        // 2️⃣ 计算说话时长（175 words per minute）
-        const secondsPerWord = 60 / 175;   // ≈ 0.343
+        const secondsPerWord = 60 / 175;
         const durationMs = wordCount * secondsPerWord * 1000;
-
-        // 3️⃣ 发送语音命令
         const result = await this._sendToMacOS(payload, this.audioPort);
-
-        // 4️⃣ 等待语音播放完成
         await sleep(durationMs);
-
         return result;
     }
 
@@ -192,12 +196,10 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
         console.log(`[Action] resetPosition`);
         this.currentPos = { x: 0, y: 0, z: 0 };
         console.log(`[State] currentPos reset to origin`);
-
         const result = await this._send_to_robot(
             { type: 'ACTION', cmd: 'reset' },
             this.actionPort
         );
-
         console.log(`[ActionResult] resetPosition | result=${JSON.stringify(result)}`);
         return result;
     }
@@ -241,21 +243,17 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
         return new Promise((resolve, reject) => {
             const client = new net.Socket();
             client.setTimeout(2000);
-
             client.connect(port, this.macHost, () => {
                 client.write(JSON.stringify(payload));
             });
-
             client.on('data', (data) => {
                 resolve(json_parse_safe(data));
                 client.destroy();
             });
-
             client.on('error', (err) => {
                 console.error(`[PerceptionError] ${err.message}`);
                 reject(err);
             });
-
             client.on('timeout', () => {
                 client.destroy();
                 reject(new Error(`Timeout on perception port ${port}`));
@@ -270,21 +268,17 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
         return new Promise((resolve, reject) => {
             const client = new net.Socket();
             client.setTimeout(20000);
-
             client.connect(port, this.robotHost, () => {
                 client.write(JSON.stringify(payload));
             });
-
             client.on('data', (data) => {
                 resolve(json_parse_safe(data));
                 client.destroy();
             });
-
             client.on('error', (err) => {
                 console.error(`[RobotError] ${err.message}`);
                 reject(err);
             });
-
             client.on('timeout', () => {
                 console.error(`[RobotTimeout] port=${port}`);
                 client.destroy();
