@@ -158,7 +158,15 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
      * Check the current state of the robotic gripper. Returns true if closed, false if open.
      */
     async isGripperClosed() {
-        return await this._send_to_robot({ type: 'GET', key: 'gripperClosed' }, this.actionPort);
+        console.log(`[Action] isGripperClosed`);
+        try {
+            const result = await this._send_to_robot({ type: 'GET', key: 'gripperClosed' }, this.actionPort);
+            console.log(`[ActionResult] isGripperClosed | result=${JSON.stringify(result)} | type=${typeof result}`);
+            return result;
+        } catch (err) {
+            console.error(`[ActionError] isGripperClosed | ${err.message}`);
+            throw err;
+        }
     }
 
     /**

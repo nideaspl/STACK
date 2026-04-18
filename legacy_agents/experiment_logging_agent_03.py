@@ -572,7 +572,7 @@ class RobotAIAgent:
 
                      existing_skills = set()
 
-                     skill_dir = os.path.join(".", "ckpt", "skill", "code")
+                     skill_dir = os.path.join("..", "ckpt", "skill", "code")
                      if os.path.exists(skill_dir):
                         for f in os.listdir(skill_dir):
                            if f.endswith(".js"):

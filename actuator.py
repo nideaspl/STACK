@@ -73,11 +73,10 @@ class RobotServer:
    def process_perception(self, payload):
       # ... (保持原有逻辑不变) ...
       key = payload.get('key')
-      current_p = self.arm.get_cartesian()
+      current_j = self.arm.get_joints()
       data_map = {
-         "isHandDetected": False,
-         "gripperClosed": current_p['g'] > 0.5,
-         "currentPos": current_p
+         "gripperClosed": current_j['g'] > 3.1,
+         "currentJoints": current_j
       }
       return {"status": "success", "data": data_map.get(key, None)}
 
@@ -106,7 +105,6 @@ class RobotServer:
             self.target['g'] = 3.14 if is_closed else 0.0
             self._execute_move()
             return {"status": "success"}
-
          elif cmd == 'reset':
             self.arm.reset()
             # 重置后务必重新获取真实的绝对坐标作为后续增量的基准

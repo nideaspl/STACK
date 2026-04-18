@@ -1,0 +1,22 @@
+timestamp,task_name,available_skills,prompt_turns,prompt_history,execution_times,prompt_tokens,completion_tokens,total_tokens,tool_calls_total,execute_code_count,save_the_skill_count,delete_skill_count,get_primitive_docs_count,retrieve_relevant_skills_count,list_skills_count,skill_calls_total,unique_skills_used,saved_skills,task_success,human_total,safety_intervention,manual_reset,subjective_score
+2026-04-18T21:21:39.939481,L1. Turn On LED,0,1,Turn on LED.,9.013,685,13,698,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:23:43.298996,L1. Turn On LED,0,1,Turn on LED.,65.086,685,12,697,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:24:46.463180,L1. Turn On LED,0,1,Turn on LED.,7.197,685,12,697,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:25:46.436733,L1. Disable Torque,0,1,Disable Torque.,10.41,684,13,697,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:26:29.397285,L1. Disable Torque,0,1,Disable Torque.,8.954,684,13,697,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:27:06.586981,L1. Disable Torque,0,1,Disable Torque.,9.23,684,13,697,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:31:01.317112,L1. Countdown,0,2,Countdown 3-2-1. | You need to refer to API.,68.884 | 12.658,1477,65,1542,3,2,0,0,1,0,0,0,0,,1,0,0,0,4
+2026-04-18T21:31:54.802850,L1. Countdown,0,2,Countdown 3-2-1. | You need to refer to API.,7.637 | 12.879,1474,63,1537,3,2,0,0,1,0,0,0,0,,1,0,0,0,4
+2026-04-18T21:35:25.516270,L1. Countdown,0,2,Countdown 3-2-1. | You need to refer to API.,40.739 | 13.69,1500,89,1589,3,2,0,0,1,0,0,0,0,,1,0,0,0,4
+2026-04-18T21:36:41.238894,L1. Measure Distance,0,1,Measure the distance between the banana and the robot.,10.578,691,13,704,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:37:25.972353,L1. Measure Distance,0,1,Measure the distance between the banana and the robot.,26.229,690,12,702,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:38:41.087317,L1. Measure Distance,0,1,Measure the distance between the banana and the robot.,46.045,691,13,704,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:40:36.837045,L2. Blink LED,0,1,Blink the LED at 1Hz for 3 second.,29.769,692,12,704,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:41:09.556111,L2. Blink LED,0,1,Blink the LED at 1Hz for 3 second.,15.931,693,13,706,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:41:40.421531,L2. Blink LED,0,1,Blink the LED at 1Hz for 3 second.,11.285,692,12,704,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:44:43.997390,L2. Countdown and enable torque,0,3,Countdown and enable torque. | Please refer to primitive API. | Yes.,35.873 | 6.12 | 8.794,5218,213,5431,4,3,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:45:32.673634,L2. Countdown and enable torque,0,1,Countdown and enable torque.,17.963,685,43,728,3,1,0,0,2,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:46:25.479487,L2. Countdown and enable torque,0,1,Countdown and enable torque.,13.436,686,43,729,3,1,0,0,2,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:47:43.500519,L2. Open and Close Gripper,0,1,Open and Close Gripper.,12.208,687,12,699,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:48:03.149852,L2. Open and Close Gripper,0,1,Open and Close Gripper.,7.751,686,12,698,2,1,0,0,1,0,0,0,0,,1,0,0,0,5
+2026-04-18T21:48:23.996454,L2. Open and Close Gripper,0,1,Open and Close Gripper.,8.021,687,12,699,2,1,0,0,1,0,0,0,0,,1,0,0,0,5

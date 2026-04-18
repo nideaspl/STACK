@@ -653,7 +653,7 @@ class RobotAIAgent:
                     # ===============================
 
                     if len(tool_output) > MAX_TOOL_OUTPUT_CHARS:
-                       print("⚠️ Tool output exceeds limit. Returning last 3000 characters to LLM.")
+                       print("⚠️ Tool output exceeds limit. Returning last 10000 characters to LLM.")
 
                        truncated_output = tool_output[-MAX_TOOL_OUTPUT_CHARS:]
 
