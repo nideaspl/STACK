@@ -230,7 +230,7 @@ async function waitUntil(conditionFn, timeoutMs = 30000) {{
          ["node", "--input-type=commonjs", temp_path],
          capture_output=True,
          text=True,
-         timeout=40
+         timeout=60
       )
 
       result = ""

@@ -31,6 +31,72 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
     }
 
     /**
+     * Rotate the robot's joint.
+     * joint: string, including base shoulder elbow wrist roll hand
+     * angle: in radians
+     * angle_limits = {
+     *     'base': (-0.6, 0.6),
+     *     'shoulder': (0, 1.57),
+     *     'elbow': (0, 1.57),
+     *     'wrist': (-1.57, 1.57),
+     *     'roll': (-3.14, 3.14),
+     *     'hand': (1.08, 3.14)
+     *  }
+     * speed:
+     * - 0.1: slow
+     * - 0.25: default
+     * - 0.5: fast
+     * - 1.0: fastest
+     */
+    async rotateJointByName(joint, angle, speed) {
+        console.log(`[Action] rotateJointByName | args=[${joint}, ${angle}], ${speed}] `);
+        const result = await this._sendToLocalhost('rotateJointByName', [joint, angle, speed]);
+        console.log(`[ActionResult] rotateJointByName | result=${JSON.stringify(result)}`);
+        return result;
+    }
+
+    /**
+     * Check the current joint state of the robot in radians.
+     * E.g. [SensorResult] getCurrentJointsPosition | result={"status":"success","data":{"b":-0.01994175,"s":0.053689328,"e":1.618349731,"t":0.007669904,"r":-0.003067962,"g":2.74582561}} | type=object
+     */
+    async getCurrentJointsPosition() {
+        console.log(`[Sensor] getCurrentJointsPosition`);
+        try {
+            const result = await this._send_to_robot({ type: 'GET', key: 'currentJoints' }, this.actionPort);
+            console.log(`[SensorResult] getCurrentJointsPosition | result=${JSON.stringify(result)} | type=${typeof result}`);
+            return result;
+        } catch (err) {
+            console.error(`[SensorError] getCurrentJointsPosition | ${err.message}`);
+            throw err;
+        }
+    }
+
+    /**
+     * Rotate the robot's joint altogether.
+     * angle: in radians
+     * angle_limits = {
+     *     'base': (-0.6, 0.6),
+     *     'shoulder': (0, 1.57),
+     *     'elbow': (0, 1.57),
+     *     'wrist': (-1.57, 1.57),
+     *     'roll': (-3.14, 3.14),
+     *     'hand': (1.08, 3.14)
+     *  }
+     * speed:
+     * - 0.1: slow
+     * - 0.25: default
+     * - 0.5: fast
+     * - 1.0: fastest
+     * e.g. await bot.rotateJointsAltogether(0,0,1.57,0,0,3.14,0.25); // set to initial position.
+     */
+    async rotateJointsAltogether(base, shoulder, elbow, wrist, roll, hand, speed) {
+        console.log(`[Action] rotateJointsAltogether | args=[${base}, ${shoulder}, ${elbow}, ${wrist}, ${roll}, ${hand}, ${speed}] `);
+        const result = await this._sendToLocalhost('rotateJointsAltogether', [base, shoulder, elbow, wrist, roll, hand, speed]);
+        console.log(`[ActionResult] rotateJointsAltogether | result=${JSON.stringify(result)}`);
+        return result;
+    }
+
+    /**
      * Release the grip by opening the gripper claws.
      */
     async openGripper() {
@@ -86,27 +152,15 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
 
     /**
      * Calculate the linear distance in meters between two objects.
+     * Example:
+     * if (distanceResult.success && distanceResult.data < 0.7) {
+     *  await bot.speakToHuman("Hello");
+     * }
      */
     async distanceBetweenObjects(obj1, obj2) {
         console.log(`[PerceptionCall] distanceBetweenObjects | args=["${obj1}", "${obj2}"]`);
-        try {
-            const detected1 = await this.isObjectDetected(obj1);
-            const detected2 = await this.isObjectDetected(obj2);
-            if (!detected1 || !detected2) {
-                console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
-                return -1;
-            }
-            const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
-            if (result === -1) {
-                console.log(`[PerceptionResult] distanceBetweenObjects | value=-1 | status=not_detected`);
-            } else {
-                console.log(`[PerceptionResult] distanceBetweenObjects | value=${result} meters`);
-            }
-            return result;
-        } catch (err) {
-            console.error(`[PerceptionError] distanceBetweenObjects | ${err.message}`);
-            throw err;
-        }
+        const result = await this.getPerception('distanceBetweenObjects', [obj1, obj2]);
+        return result;
     }
 
     /**
@@ -155,16 +209,17 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
 
 
     /**
-     * Check the current state of the robotic gripper. Returns true if closed, false if open.
+     * Check the fully closeness of the robotic gripper. Checks current_j['g'] > 3.1; result.data === true if closed, result.data === false if open.
+     * Usually, if after closeGripper, the gripper is fully closed. But if there's an object clenched in the gripper, it will be not fully closed.
      */
-    async isGripperClosed() {
-        console.log(`[Action] isGripperClosed`);
+    async isGripperFullyClosed() {
+        console.log(`[Sensor] isGripperFullyClosed`);
         try {
-            const result = await this._send_to_robot({ type: 'GET', key: 'gripperClosed' }, this.actionPort);
-            console.log(`[ActionResult] isGripperClosed | result=${JSON.stringify(result)} | type=${typeof result}`);
+            const result = await this._send_to_robot({ type: 'GET', key: 'gripperFullyClosed' }, this.actionPort);
+            console.log(`[SensorResult] isGripperFullyClosed | result=${JSON.stringify(result)} | type=${typeof result}`);
             return result;
         } catch (err) {
-            console.error(`[ActionError] isGripperClosed | ${err.message}`);
+            console.error(`[SensorError] isGripperFullyClosed | ${err.message}`);
             throw err;
         }
     }

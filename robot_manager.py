@@ -19,9 +19,9 @@ class RoArmManager:
       # 2. 数据存储：关节空间姿态 (Joints)
       self.joint_pose = {"b": 0.0, "s": 0.0, "e": 0.0, "t": 0.0, "r": 0.0, "g": 0.0}
       self.xyz_bound = {
-         "x": (100, 500),  # 最小X, 最大X
-         "y": (-200, 200),  # 最小Y, 最大Y
-         "z": (0, 300)  # 最小Z, 最大Z
+         "x": (100, 700),  # 最小X, 最大X
+         "y": (-600, 600),  # 最小Y, 最大Y
+         "z": (-400, 400)  # 最小Z, 最大Z
       }
       self.lock = threading.Lock()
       self.running = True
@@ -113,7 +113,7 @@ class RoArmManager:
 
    def get_joints(self):
       """获取当前各关节弧度"""
-      time.sleep(0.3)
+      time.sleep(2.0)
       with self.lock:
          return self.joint_pose.copy()
 
@@ -202,11 +202,96 @@ class RoArmManager:
 
       print(f"警告: 等待运动完成超时 ({timeout}秒)")
       return False  # 超时
+
+   def move_a_joint(self, joint_name, angle, spd=0, acc=10):
+      """
+      单独关节控制（弧度制）- CMD_SINGLE_JOINT_CTRL (T:101)
+
+      参数:
+          joint_name: 关节名称 ('base', 'shoulder', 'elbow', 'wrist', 'roll', 'hand')
+          angle: 目标角度（弧度）
+          spd: 转动速度（步/秒），0=最大速度，范围 0-4096
+          acc: 加速度（100步/秒^2），0=最大加速度，范围 0-254
+      """
+      if not self._check_xyz_safe():
+         print("❌ 运动已取消（超出工作空间）")
+         return False
+
+      # 关节序号映射（根据协议）
+      joint_map = {
+         'base': 1,  # BASE_JOINT
+         'shoulder': 2,  # SHOULDER_JOINT
+         'elbow': 3,  # ELBOW_JOINT
+         'wrist': 4,  # WRIST_JOINT
+         'roll': 5,  # ROLL_JOINT
+         'hand': 6  # EOAT_JOINT
+      }
+
+      if joint_name not in joint_map:
+         print(f"❌ 无效的关节名称: {joint_name}")
+         return False
+
+      # 角度范围检查（根据协议文档）
+      angle_limits = {
+         'base': (-3.14, 3.14),  # 基础关节：±180°
+         'shoulder': (-1.57, 1.57),  # 肩关节：±90°
+         'elbow': (0, 3.14),  # 肘关节：0° 到 180°（初始 1.570796）
+         'wrist': (-1.57, 1.57),  # 手腕关节1：±90°
+         'roll': (-3.14, 3.14),  # 手腕关节2：±180°
+         'hand': (1.08, 3.14)  # 夹爪关节：1.08 到 3.14（初始 3.141593，减小张开）
+      }
+
+      if joint_name in angle_limits:
+         min_angle, max_angle = angle_limits[joint_name]
+         if angle < min_angle or angle > max_angle:
+            print(f"⚠️ {joint_name} 角度超出范围: {angle:.3f} rad (允许: {min_angle:.3f}~{max_angle:.3f})")
+            return False
+
+      # 确保参数类型正确
+      joint_index = joint_map[joint_name]
+      spd = max(0, min(4096, int(spd)))  # 速度范围 0-4096
+      acc = max(0, min(254, int(acc)))  # 加速度范围 0-254
+
+      cmd = {"T": 101, "joint": joint_index, "rad": angle, "spd": spd, "acc": acc}
+      self._send_json(cmd)
+      return True
+
    def move_joints_rad(self, b, s, e, w, r, h, spd=0, acc=10):
-      """全部关节弧度控制 (T:102)"""
+      """
+      全部关节弧度控制 (T:102)
+
+      参数:
+          b, s, e, w, r, h: 各关节角度（弧度）
+          spd: 转动速度（步/秒），0=最大速度
+          acc: 加速度（100步/秒^2），0=最大加速度
+      """
+      # 角度范围检查
+      if not (-3.14 <= b <= 3.14):
+         print(f"⚠️ base 角度超出范围: {b:.3f}")
+         return False
+      if not (-1.57 <= s <= 1.57):
+         print(f"⚠️ shoulder 角度超出范围: {s:.3f}")
+         return False
+      if not (0 <= e <= 3.14):
+         print(f"⚠️ elbow 角度超出范围: {e:.3f}")
+         return False
+      if not (-1.57 <= w <= 1.57):
+         print(f"⚠️ wrist 角度超出范围: {w:.3f}")
+         return False
+      if not (-3.14 <= r <= 3.14):
+         print(f"⚠️ roll 角度超出范围: {r:.3f}")
+         return False
+      if not (1.08 <= h <= 3.14):
+         print(f"⚠️ hand 角度超出范围: {h:.3f}")
+         return False
+
+      spd = max(0, min(4096, int(spd)))
+      acc = max(0, min(254, int(acc)))
+
       cmd = {"T": 102, "base": b, "shoulder": s, "elbow": e,
              "wrist": w, "roll": r, "hand": h, "spd": spd, "acc": acc}
       self._send_json(cmd)
+      return True
 
    def turn_on_led(self):
       cmd = {"T":114,"led":255}
