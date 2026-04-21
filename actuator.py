@@ -184,26 +184,36 @@ class RobotServer:
             return {"success": True}
          elif cmd == 'rotateJointsAltogether':
             base, shoulder, elbow, wrist, roll, hand, speed = args
+            # try:
+            #    joints = [
+            #       ('base', base),
+            #       ('shoulder', shoulder),
+            #       ('elbow', elbow),
+            #       ('wrist', wrist),
+            #       ('roll', roll),
+            #       ('hand', hand)
+            #    ]
+            #    for joint_name, angle in joints:
+            #       if not self.arm.move_a_joint(joint_name, angle, spd=speed):
+            #          print(f"[!] Failed to set {joint_name} to {angle:.3f} rad. Aborting remaining joints.")
+            #          return {"success": False,"message": f"Failed to set joint '{joint_name}' to {angle:.3f} rad"
+            #          }
+            #       print(f"[*] Set {joint_name} to {angle:.3f} rad")
+            #    print(f"[*] All joints set successfully: base={base:.2f}, shoulder={shoulder:.2f}, elbow={elbow:.2f}, wrist={wrist:.2f}, roll={roll:.2f}, hand={hand:.2f}")
+            #    return {"success": True}
+            # except Exception as e:
+            #    print(f"[!] Error in rotateJointsAltogether: {e}")
+            #    return {"success": False, "message": f"Rotation error: {str(e)}"}
+
             try:
-               joints = [
-                  ('base', base),
-                  ('shoulder', shoulder),
-                  ('elbow', elbow),
-                  ('wrist', wrist),
-                  ('roll', roll),
-                  ('hand', hand)
-               ]
-               for joint_name, angle in joints:
-                  if not self.arm.move_a_joint(joint_name, angle, spd=speed):
-                     print(f"[!] Failed to set {joint_name} to {angle:.3f} rad. Aborting remaining joints.")
-                     return {"success": False,"message": f"Failed to set joint '{joint_name}' to {angle:.3f} rad"
-                     }
-                  print(f"[*] Set {joint_name} to {angle:.3f} rad")
-               print(f"[*] All joints set successfully: base={base:.2f}, shoulder={shoulder:.2f}, elbow={elbow:.2f}, wrist={wrist:.2f}, roll={roll:.2f}, hand={hand:.2f}")
-               return {"success": True}
+               if not self.arm.move_joints_rad(base, shoulder, elbow, wrist, roll, hand, speed):
+                  print("[!] Failed to move joints rad")
+                  return {"success": False, "message": f"Failed to move joints rad"}
             except Exception as e:
-               print(f"[!] Error in rotateJointsAltogether: {e}")
-               return {"success": False, "message": f"Rotation error: {str(e)}"}
+                  print(f"[!] Error in rotateJointsAltogether: {e}")
+                  return {"success": False, "message": f"Rotation error: {str(e)}"}
+
+            return {"success": True}
          elif cmd == 'rotateJointByName':
             joint_name, angle, speed = args
             if not self.arm.move_a_joint(joint_name, angle, spd=speed):

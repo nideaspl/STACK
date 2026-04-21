@@ -57,7 +57,7 @@ constructor(actionPort = 12345, perceptionPort = 12346, audioPort = 12346) {
 
     /**
      * Check the current joint state of the robot in radians.
-     * E.g. [SensorResult] getCurrentJointsPosition | result={"status":"success","data":{"b":-0.01994175,"s":0.053689328,"e":1.618349731,"t":0.007669904,"r":-0.003067962,"g":2.74582561}} | type=object
+     * E.g. [SensorResult] getCurrentJointsPosition | result={"success":true,"data":{"b":-0.01994175,"s":0.053689328,"e":1.618349731,"t":0.007669904,"r":-0.003067962,"g":2.74582561}} | type=object
      */
     async getCurrentJointsPosition() {
         console.log(`[Sensor] getCurrentJointsPosition`);

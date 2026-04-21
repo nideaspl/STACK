@@ -254,6 +254,7 @@ class RoArmManager:
 
       cmd = {"T": 101, "joint": joint_index, "rad": angle, "spd": spd, "acc": acc}
       self._send_json(cmd)
+      time.sleep(1)
       return True
 
    def move_joints_rad(self, b, s, e, w, r, h, spd=0, acc=10):
@@ -291,6 +292,7 @@ class RoArmManager:
       cmd = {"T": 102, "base": b, "shoulder": s, "elbow": e,
              "wrist": w, "roll": r, "hand": h, "spd": spd, "acc": acc}
       self._send_json(cmd)
+      time.sleep(1)
       return True
 
    def turn_on_led(self):

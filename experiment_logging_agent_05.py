@@ -162,7 +162,7 @@ class RobotAIAgent:
         available_skill_count = count_skills_in_code_folder()
 
         print(f"Available skills: {available_skill_count}")
-        print("You can interact up to 5 rounds.")
+        print("You can interact up to 8 rounds.")
         print("Type 'success' anytime if task is completed early.\n")
 
         # 然后在 run_task 方法中替换原来的三个 system_prompt 变量：
