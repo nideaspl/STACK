@@ -1,167 +1,287 @@
-# STACK — Symbolic Task Acquisition and Compositional Kernel
+# STACK
 
-**A neuro-symbolic framework for LLM-driven robotic skill acquisition, persistent memory, and compositional task execution.**
+### Symbolic Task Acquisition and Compositional Kernel
 
-STACK enables an LLM-powered robot to build a library of executable skills from interaction, retrieve them when needed, and compose them into increasingly complex behaviours. Instead of regenerating every action from scratch, the agent learns reusable programs through execution feedback and human correction.
+**Learning reusable robot skills through language, execution feedback and persistent executable memory.**
 
-Developed as an undergraduate Computer Science and Artificial Intelligence research project at the University of Nottingham Ningbo China, STACK was evaluated on a physical 5-DoF robotic arm across four levels of human–robot collaboration tasks.
+[![Python](https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![JavaScript](https://img.shields.io/badge/JavaScript-Skill%20Runtime-F7DF1E?logo=javascript&logoColor=black)](https://nodejs.org/)
+[![MCP](https://img.shields.io/badge/MCP-Agent%20Interface-555555)](https://modelcontextprotocol.io/)
+[![Research](https://img.shields.io/badge/Status-Research%20Prototype-8A5A44)](#limitations-and-future-work)
 
-**Level-4 task success: 91.7% with STACK vs. 50.0% with an API-only agent (+41.7 percentage points).**
+**Undergraduate research · Computer Science with Artificial Intelligence · University of Nottingham Ningbo China · September 2025–2026**
 
-## Motivation
+STACK investigates how a language-model-driven robot can acquire executable skills from interaction, persist them beyond the conversation context, and compose them into more complex behaviours. It brings the idea of an accumulating skill library from agentic learning research into physical human–robot collaboration.
 
-LLMs can interpret natural-language instructions, but direct robotic control presents several challenges: repeated code generation, limited context windows, unreliable execution, and difficulty carrying knowledge from one task to the next.
+| Level-4 task success | API-only baseline | Absolute improvement |
+| :---: | :---: | :---: |
+| **91.7% (11/12)** | 50.0% (6/12) | **+41.7 percentage points** |
 
-STACK explores a complementary approach to end-to-end robot policies: use an LLM for high-level reasoning and symbolic programs for execution. Successful behaviours can be stored as inspectable JavaScript functions, rather than remaining implicit in a conversation history.
+_Evaluated on a physical 5-DoF RoArm-M3 manipulator under an eight-prompt-iteration budget. See [experimental evaluation](#experimental-evaluation) for scope and evidence._
 
-The objective is to make robotic agents more **reusable, interpretable and reliable** as task complexity increases.
+---
 
-## Key features
+## Research motivation
 
-- **MCP heartbeat loop:** exposes robot primitives, documentation, code execution and skill management through a standardised tool interface.
-- **Executable skill synthesis:** generates and executes JavaScript programs inside a managed Node.js runtime.
-- **Persistent semantic memory:** indexes skill descriptions with MiniLM embeddings and ChromaDB, enabling retrieval across conversation resets.
-- **Hierarchical skill composition:** dynamically injects previously saved skills into the execution environment so higher-level behaviours can build on lower-level functions.
-- **Feedback-driven refinement:** uses execution logs, errors, perception and human feedback to revise generated code.
-- **Multimodal robot interaction:** integrates RGB-D object detection, hand gestures and speech output through ROS 2.
-- **Measurable evaluation:** records task success, prompt turns, token usage, tool calls, skill reuse and safety interventions.
+A robot controlled by a language model can reason about natural-language instructions, but an agent that starts from primitive actions on every task repeatedly spends effort reconstructing behaviours it has already discovered.
 
-## Architecture
+**What if successful robot behaviours could become new, reusable tools?**
 
-STACK separates high-level inference, program execution and physical control. The skill library connects these layers by making accumulated experience available for future tasks.
+Inspired by the original [Voyager (2023)](https://arxiv.org/abs/2305.16291) skill-learning framework, STACK explores an alternative to regenerating every individual action:
+
+- Represent acquired skills as readable, parameterised JavaScript functions.
+- Use semantic retrieval to recall relevant behaviours across tasks and conversation resets.
+- Execute programs through a dedicated robot interface and use the resulting feedback to refine them.
+- Compose existing behaviours into more complex capabilities without updating the LLM's weights.
+
+The conceptual design began in September 2025, and the framework was developed and evaluated on a physical robotic arm as part of an undergraduate final-year research project.
+
+## System architecture
+
+STACK separates high-level reasoning, executable skill representation and low-level robot control.
 
 ```mermaid
 flowchart TD
-    U["Human instruction / corrective feedback"] --> L["LLM reasoning agent (GPT-4o)"]
-    L --> M["MCP server (FastMCP)"]
-    M --> R["Skill retrieval"]
-    R <--> V["ChromaDB + MiniLM embeddings"]
-    V -. "Indexes skill descriptions" .-> S["Persistent JavaScript skill library"]
-    R --> M
-    M --> J["Managed Node.js execution sandbox"]
+    H["Human instruction / corrective feedback"] <--> A["GPT-4o agent<br/>Reasoning + tool selection"]
+    A <--> M["FastMCP server"]
+    M <--> V["Semantic retrieval<br/>MiniLM + ChromaDB"]
+    V -. indexes .-> S["Persistent JS skill library"]
+    M -->|"Save / update skills"| S
+    M -->|"Execute generated program"| J["Node.js execution process"]
     S -->|"Inject reusable functions"| J
-    J --> P["Robot primitives + joint-limit checks"]
-    P --> H["RoArm-M3 · 5-DoF robot"]
-    H --> F["Execution logs / environmental feedback"]
-    A["RGB-D vision / hand gestures / ROS 2"] --> P
-    F --> J
-    J --> M
-    M --> L
-    M -. "Save reusable skill" .-> S
+    J --> C["RobotClient<br/>Action and perception interfaces"]
+    C <--> R["Python actuator + serial robot manager"]
+    R <--> P["Physical RoArm-M3"]
+    C <--> E["External perception / speech services"]
+    J -->|"Execution logs + errors"| M
 ```
 
-*Conceptual architecture based on the dissertation; arrows indicate information flow rather than a literal repository layout.*
+The diagram describes the logical research architecture. The public repository includes the core agent, execution, memory and robot-control components; parts of the experimental perception deployment are external to this repository.
 
 ### The skill acquisition loop
 
-1. A user provides a natural-language instruction.
-2. The LLM retrieves relevant skills and primitive API documentation through MCP.
-3. The agent generates a JavaScript program or composes existing functions.
-4. The managed runtime executes the program via the robot's exposed primitives.
-5. Execution logs and human feedback provide evidence for subsequent refinement.
-6. A successful behaviour can be saved through MCP as a parameterised skill and added to semantic memory.
-7. Future tasks retrieve and reuse that skill, including after the conversation context has been reset.
+```mermaid
+flowchart LR
+    T["New task"] --> R["Retrieve relevant skills"]
+    R --> G["Generate / compose program"]
+    G --> X["Execute"]
+    X --> F["Observe outcome"]
+    F -->|"Revise with feedback"| G
+    F -->|"Successful behaviour"| S["Persist skill"]
+    S -. reusable in future tasks .-> R
+```
 
-Unlike conventional retrieval-augmented generation that retrieves text for a response, STACK's memory retrieves **executable behaviours** that become available to the agent as reusable functions. This is program-level skill acquisition, not online fine-tuning of the LLM's weights.
+1. The human describes a task.
+2. The agent consults the robot's available primitives and retrieves relevant previously saved skills.
+3. It writes a program or combines existing functions.
+4. A Node.js subprocess executes the program through the robot client, returning logs and errors.
+5. Execution evidence and human feedback guide iterative refinement.
+6. The agent can save a successful behaviour as a named, reusable function.
 
-### Core MCP capabilities
+This is **program-level skill acquisition**, rather than neural-network weight updates or reinforcement learning of a low-level motor policy.
 
-| Capability | Role |
-|---|---|
-| `get_primitive_docs` | Look up the available robot primitives and their interfaces. |
-| `execute_code` | Run generated JavaScript in the managed execution environment. |
-| `retrieve_relevant_skills` | Search the persistent skill library semantically. |
-| `save_the_skill` | Persist reusable code and associated metadata. |
-| Skill listing and deletion | Inspect or remove stored behaviours. |
+## Key engineering contributions
 
-The dissertation implementation stores generated skill code under `ckpt/skill/code/`. JSDoc metadata provides descriptions for semantic indexing, while the executable source remains the reference for each skill.
+| Component | Implementation |
+| --- | --- |
+| Agent orchestration | GPT-4o with MCP tool discovery, iterative reasoning and human feedback |
+| Executable memory | JavaScript functions with descriptive metadata, stored as persistent files |
+| Semantic search | Local all-MiniLM-L6-v2 embeddings and ChromaDB; returns up to three matching skills |
+| Skill composition | Automatically loads stored functions into the execution context for reuse |
+| Execution feedback | Captures subprocess output, errors and execution timeouts |
+| Hardware integration | Python TCP actuator service, serial robot manager and JavaScript client |
+| Experimental instrumentation | CSV logging for task outcomes, prompts, token usage, timing, tool calls, skill reuse and interventions |
 
-## Example: from primitive to compositional skill
+### MCP tool interface
 
-An illustrative progression is:
+The main [skill-enabled server](mcp_skill_server.py) exposes:
 
-| Level | What the agent learns | Example |
-|---|---|---|
-| L1 | Use individual API primitives | Query distance or toggle an LED |
-| L2 | Combine primitives into functions | Blink an LED at a specified frequency |
-| L3 | Integrate perception and feedback | Respond to a detected hand gesture |
-| L4 | Compose multiple skills into a task | Receive an object and verify the outcome |
+| Tool | Purpose |
+| --- | --- |
+| `get_primitive_docs` | Generate the robot primitive API reference from the JavaScript client. |
+| `execute_code` | Execute an asynchronous JavaScript program and return its output. |
+| `retrieve_relevant_skills` | Retrieve relevant executable skill source by semantic similarity. |
+| `save_the_skill` | Persist a named function and associated task description. |
+| `list_skills` | Inspect the current skill library. |
+| `delete_skill` | Remove a stored skill and its index entry. |
 
-A skill acquired at one level becomes a building block for later levels. For example, a parameterised blinking function can be reused without regenerating the sequence of individual LED commands. The same principle extends to perception-aware and long-horizon tasks.
+The active source of truth is `ckpt/skill/code/`. At server startup the skill manager synchronises its in-memory registry and vector index from the saved code files. The repository also contains archived skill-library snapshots from experimental tasks.
 
-## Experimental results
+### From primitives to compositional skills
 
-The study compares two agent configurations on a physical RoArm-M3:
+| Task level | Capability | Example |
+| --- | --- | --- |
+| L1 | Individual API primitive | Turn on an LED |
+| L2 | Parameterised function | Blink an LED at a specified frequency |
+| L3 | Perception-driven behaviour | Respond to a hand gesture or verify a grasp |
+| L4 | Long-horizon skill composition | Receive an object with failure detection or log a human-guided motion sequence |
 
-- **API-only baseline:** access to robot primitives and their documentation, without persistent high-level skills.
-- **STACK:** access to the same primitives, augmented by skill storage, semantic retrieval and compositional reuse.
+The agent can call earlier functions directly inside new programs, making them available as building blocks rather than merely recalling a natural-language description.
 
-Each task is evaluated over three independent trials with environmental or parameter variation, using a maximum of eight prompting iterations per trial. The skill library is reset at the start of each independent trial to control cold-start conditions.
+## Experimental evaluation
 
-| Task level | API-only baseline | STACK |
-|---|---:|---:|
+### Setup
+
+The dissertation compares two agent configurations using the same physical robot and underlying action primitives:
+
+- **API-only baseline:** [agent 04](experiment_logging_agent_04.py) with the [no-skill-reuse MCP server](mcp_skill_server_no_skill_reuse.py).
+- **STACK:** [agent 05](experiment_logging_agent_05.py) with the [skill-enabled MCP server](mcp_skill_server.py).
+
+The research tasks cover four complexity levels, with repeated trials and environmental or parameter variations. The evaluation uses a maximum of eight prompting iterations per trial. Independent experimental runs were designed to control cold-start skill-library conditions.
+
+### Results
+
+| Complexity level | API-only | STACK |
+| --- | ---: | ---: |
 | L1 — Primitive API | 100% | 100% |
 | L2 — Function | 100% | 100% |
 | L3 — Perception-driven action | 100% | ~89% |
 | L4 — Long-horizon task | 50.0% | **91.7%** |
 
-*Source: dissertation, Figure 7.1. L3 is rounded from the plotted result.*
+_These are the dissertation-reported results (Figure 7.1; L3 rounded). The public CSV logs contain some inconsistently labelled or repeated L3 entries, so the L3 value above is retained as the reported figure rather than treated as a cleaned-log reanalysis._
 
-### Findings
+The principal L4 result is directly reproducible from the published trial records:
 
-- **+41.7 percentage points** in L4 task success under the same eight-turn interaction budget.
-- For complex tasks, skill reuse reduced prompt iterations and cumulative token usage relative to the baseline.
-- The learned skills averaged approximately **30 lines of code and 1.38 parameters**, demonstrating a compact functional representation.
-- The skill-compositional agent required fewer interventions and manual resets in the more complex scenarios evaluated.
-- STACK did not outperform the baseline at every level: L3 exposed a hardware-initialisation issue during a perception-driven task.
+| Configuration | Successful L4 trials | Total L4 trials | Success rate |
+| --- | ---: | ---: | ---: |
+| API-only | 6 | 12 | 50.0% |
+| STACK | 11 | 12 | 91.7% |
 
-The results suggest that persistent skill composition is particularly useful for long-horizon tasks, rather than universally improving every individual robot operation.
+This represents a **41.7-percentage-point absolute improvement** for the most complex task category evaluated.
+
+The dissertation also reports lower prompting effort and cumulative token usage for complex tasks with skill reuse, and acquired functions averaging approximately 30 lines of code and 1.38 parameters. The L3 failure highlights the importance of hardware initialisation and reliable perception, even when high-level reasoning and skill reuse are available.
+
+These findings are specific to the tested tasks, robot and interaction budget; they do not establish general-purpose robot autonomy.
+
+### Available research artefacts
+
+- [STACK experiment logs](task_experiment_log_full.csv)
+- [API-only baseline logs](task_experiment_log_no_skill_reuse.csv)
+- [Skill library snapshots and executable functions](ckpt/skill/)
+- [Agent prompts](agent/prompts/)
+
+The logs include task names, success indicators, prompt history, timing, token usage, tool calls, saved and reused skills, human interventions and reset counts. Review trial labels and repeated records before conducting additional statistical analysis.
 
 ## Technology stack
 
 | Layer | Technologies |
-|---|---|
-| Agent | GPT-4o, Model Context Protocol (MCP), FastMCP |
-| Execution | Python, JavaScript, Node.js |
-| Skill memory | ChromaDB, all-MiniLM-L6-v2, JSDoc metadata |
-| Vision | YOLO-World, Intel RealSense D435 RGB-D camera |
-| Human interaction | MediaPipe hand landmarks, gesture classification, speech output |
-| Communication | ROS 2, TCP bridge |
-| Hardware | RoArm-M3 5-DoF arm, Windows host, Apple Mac Mini M4 for perception |
+| --- | --- |
+| Reasoning | GPT-4o, LangChain, MCP |
+| Tool server | Python, FastMCP |
+| Program execution | JavaScript, Node.js |
+| Semantic memory | ChromaDB, all-MiniLM-L6-v2, JSDoc metadata |
+| Robotics | RoArm-M3 5-DoF manipulator, Python serial and TCP communication |
+| Experimental perception | Intel RealSense D435 RGB-D, YOLO-World, MediaPipe hand landmarks, ROS 2 |
+| Human interaction | Natural-language instructions, gestures, execution feedback and speech output |
+| Research evaluation | CSV trial logs and quantitative performance metrics |
+
+## Repository structure
+
+```text
+STACK/
+├── mcp_skill_server.py                # Skill-enabled MCP server
+├── mcp_skill_server_no_skill_reuse.py # API-only comparison server
+├── experiment_logging_agent_05.py     # STACK experimental agent
+├── experiment_logging_agent_04.py     # Baseline experimental agent
+├── robot_socket_client.js            # JS action/perception interfaces
+├── actuator.py                       # Physical robot TCP service
+├── actuator_mock.py                  # Mock actuator for interface testing
+├── robot_manager.py                  # Low-level serial robot interface
+├── agent/prompts/                    # Agent prompt variants
+├── ckpt/skill/                       # Skill files and research snapshots
+├── voyager/utils/                    # Supporting utilities
+└── task_experiment_log*.csv           # Recorded experimental results
+```
 
 ## Getting started
 
-Clone the repository:
+> **Research code:** The repository is not a turnkey deployment. The instructions below are based on the source entry points, not a freshly reproduced installation. Start with the mock actuator, use an isolated development environment, and review generated code before running it.
+
+### 1. Prepare the development environment
+
+Clone the repository and create a dedicated Python environment:
 
 ```bash
 git clone https://github.com/nideaspl/STACK.git
 cd STACK
+python -m venv .venv
 ```
 
-The research deployment uses a Python/FastMCP backend, a Node.js execution runtime, a persistent ChromaDB skill library, and an MCP-compatible LLM client. Hardware experiments additionally require the robot controller, perception modules and the ROS 2 communication bridge.
+Activate the environment using your operating system's shell, then install the dependencies identified from the Python imports:
 
-Before connecting the agent to a physical robot, configure the local hardware interface and applicable joint constraints and check that the perception and control components operate correctly.
+```bash
+python -m pip install fastmcp mcp langchain-openai langchain-core langchain-huggingface langchain-chroma sentence-transformers chromadb python-dotenv pyserial
+```
 
-> The exact installation, environment configuration and launch steps depend on the current repository and hardware setup. A hardware-free simulation mode is not assumed.
+Install Node.js with support for the CommonJS subprocess invocation used by the server. Dependencies are not currently pinned, and compatibility across package versions has not been verified.
 
-<!-- Maintainer: Add tested dependency installation commands, supported versions, configuration example, and the exact MCP server launch command here. Add a short demo GIF or video link above the Motivation section once its repository path is confirmed. -->
+The skill server loads all-MiniLM-L6-v2 with `local_files_only=True`; make sure the expected embedding model is available in the local cache before launching it.
+
+### 2. Configure the agent
+
+The provided experiment drivers use a GPT-4o-compatible provider configured in their `ChatOpenAI` initialisation and read the credential from `DEEPROUTER_KEY`. Review and configure the provider endpoint for your own trusted account before use. Supply credentials via your local environment or a private secret store; never use or commit credentials from a public repository.
+
+### 3. Start with the mock actuator
+
+In an isolated test environment, launch:
+
+```bash
+python actuator_mock.py
+```
+
+This provides a mock robot state and action interface without commanding the physical arm. It is **not** a physics simulator and does not reproduce the external perception services.
+
+Before loading the agent, examine the active JavaScript skill directory and review its contents. Stored functions may be injected into the execution process automatically.
+
+### 4. Inspect or launch the MCP server
+
+The skill server can be launched as a stdio MCP process:
+
+```bash
+python mcp_skill_server.py
+```
+
+For the full experiment driver, the agent starts this server as a subprocess automatically:
+
+```bash
+python experiment_logging_agent_05.py
+```
+
+For the API-only configuration, the corresponding entry point is:
+
+```bash
+python experiment_logging_agent_04.py
+```
+
+Keep the mock actuator running when testing the action interface. Full perception-dependent tasks require the original or compatible external perception services; they cannot be assumed to work with the mock actuator alone.
+
+### 5. Physical hardware integration
+
+The experimental hardware configuration depends on the local serial device, robot controller and perception deployment. The real actuator uses a configurable serial connection, and the JavaScript client uses separate action and perception endpoints.
+
+Physical experiments require an appropriate workspace, verified joint/workspace limits, qualified supervision and independent emergency-stop capability. Validate the controller and each intended motion separately before allowing an agent to issue physical commands. The mock interface is the recommended starting point for reviewing software behaviour.
 
 ## Limitations and future work
 
-STACK is a research prototype, not a production or safety-certified robot controller.
-
-- Semantic retrieval introduces overhead for simple tasks where a direct API call is sufficient.
-- The eight-turn budget constrains the conclusions to the evaluated interaction conditions.
-- Incorrectly saved skills can propagate errors to later tasks; stronger validation before persistence is needed.
-- Results were obtained on a single robot platform. Cross-embodiment transfer and larger-scale evaluation remain open research questions.
-- Improved retrieval gating, skill verification and recovery from hardware failures are natural next steps.
+- **Execution isolation:** The current Node.js runtime creates a temporary program and invokes a subprocess with a timeout. It is not a hardened security sandbox; generated code can access host resources subject to the process's permissions. Do not run untrusted programs or saved skills on a sensitive host.
+- **Robot safety:** Software workspace and joint checks do not constitute a certified safety system. Physical deployment requires independent safeguards.
+- **Skill reliability:** Saved functions may carry forward mistakes. Automated verification, dependency tracking and versioning are important future directions.
+- **Retrieval overhead:** Simple tasks may not benefit from semantic retrieval. More selective retrieval could improve efficiency.
+- **Generalisation:** The reported evaluation uses one physical robot platform and a limited set of tasks. Cross-embodiment transfer and larger-scale independent evaluation remain open.
+- **Reproducibility:** The full perception stack and a pinned software environment are not supplied as a complete deployment package. The repository includes experiment artefacts and a mock action interface, but not a fully hardware-free reproduction of the original physical experiments.
 
 ## Research and attribution
 
 **Xinyi Chen**  
-BSc (Hons) Computer Science with Artificial Intelligence, University of Nottingham Ningbo China  
-Supervisors: Dr Qian Zhang and Dr Heng Yu
+BSc (Hons) Computer Science with Artificial Intelligence  
+University of Nottingham Ningbo China
 
-This repository is based on the undergraduate dissertation *STACK: Symbolic Task Acquisition and Compositional Kernel* (2026). The approach draws inspiration from code-as-policies and agentic skill-learning research, including Voyager, while investigating persistent executable skill composition in physical human–robot collaboration.
+**Supervisors:** Dr Qian Zhang and Dr Heng Yu
 
-The experimental figures are dissertation results, not a claim of a general-purpose or independently replicated robotics benchmark.
+STACK is based on the undergraduate dissertation *STACK: Symbolic Task Acquisition and Compositional Kernel* (2026), with conceptual work initiated in September 2025. It draws inspiration from the original Voyager framework and code-based agent skill acquisition, adapting those ideas to physical human–robot interaction.
+
+**Related literature:** Wang et al., [Voyager: An Open-Ended Embodied Agent with Large Language Models](https://arxiv.org/abs/2305.16291) (2023).
+
+---
+
+**STACK** · Neuro-symbolic robotic skill learning · Research prototype · 2025–2026
